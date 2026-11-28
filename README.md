@@ -1,6 +1,6 @@
-# Telegraph-Image
+# Telegraph-Image-worker
 
-部署在 Cloudflare Workers 上的文件分享工具。上传后可获得文件直链，默认存储在 Telegram，也可切换到 Cloudflare R2。
+部署在 Cloudflare Workers 上的Telegraph-Image，“完美”解决使用worker部署[Telegraph-Image](https://github.com/cf-pages/Telegraph-Image)时报错 "Missing entry-point to Worker script or to assets directory"的问题。实现原版99%功能。
 
 ## 项目功能
 
@@ -13,15 +13,11 @@
 
 ## 部署到 Cloudflare Workers
 
-### 更新已有 Worker
+与Telegraph-Image原版几乎完全相同，仅仅将Pages迁移到Workers。
 
-1. 沿用现有 Worker 和连接的生产分支。[wrangler.jsonc](wrangler.jsonc) 中的 Worker 名称应与控制台一致，KV 命名空间 ID 和 R2 存储桶名称应指向原资源。
-2. 继续使用控制台中的运行时变量和机密。`keep_vars: true` 保留控制台管理的普通变量。部署前按实际生产设置核对域名与路由、`workers.dev`、兼容性标志、日志和触发器。 [Wrangler 配置说明](https://developers.cloudflare.com/workers/wrangler/configuration/#source-of-truth)
-3. 在 Worker 的「设置 → 构建」将根目录设为仓库根目录，构建命令留空，部署命令填 `npx wrangler deploy`。推送到已连接的生产分支后触发部署。 [Workers Builds 配置](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+### 本地部署
 
-新部署时，先将 Wrangler 配置中的 Worker 名称和资源标识换成自己的值，再根据下文配置存储和运行时变量。Worker 入口是 `src/worker.js`，静态资源位于 `public/`。
-
-也可以从本地部署。使用 Node.js 24 并登录有部署权限的 Cloudflare 账号。
+使用 Node.js 24 并登录有部署权限的 Cloudflare 账号。
 
 ```bash
 npm ci
@@ -30,7 +26,7 @@ npx wrangler deploy --env="" --dry-run
 npx wrangler deploy --env=""
 ```
 
-正式发布后打开首页查看部署自检，或读取 `GET /api/config`。自检检查变量和绑定是否配置。上传一个小文件并打开生成的链接，可以进一步验证存储连通性。
+正式发布后打开首页查看部署自检，或读取 `GET /api/config`。
 
 ### 选择存储
 
