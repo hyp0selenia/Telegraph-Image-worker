@@ -1,8 +1,7 @@
 import { resolveModerationModels } from './model-registry.js';
 
-// Workers AI receives the raw bytes, so the file does not need to be publicly
-// reachable — this also sidesteps the dead telegra.ph URL the legacy provider
-// depends on. Oversized bodies are skipped instead of buffered.
+// Workers AI receives image bytes without requiring a public URL.
+// Skip oversized images without buffering the whole download.
 const MAX_MODERATED_BYTES = 5 * 1024 * 1024;
 const PROMPT = 'Does this image contain explicit sexual or pornographic content? Answer with exactly one word: yes or no.';
 const IMAGE_EXTENSION_PATTERN = /\.(?:png|jpe?g|gif|webp|bmp|avif|apng)$/i;
@@ -16,28 +15,24 @@ export const cloudflareAiProvider = {
             return null;
         }
 
-        if (!looksLikeImage(response, fileId)) {
+        if (response.status !== 200 || !isModeratableImage(response, fileId)) {
             return null;
         }
 
-        const buffer = await response.clone().arrayBuffer();
-        if (buffer.byteLength === 0 || buffer.byteLength > MAX_MODERATED_BYTES) {
-            return null;
-        }
+        const image = await readImage(response);
+        if (!image) return null;
 
         const models = await resolveModerationModels(env);
         const result = await runWithFallback(env, models, {
-            image: [...new Uint8Array(buffer)],
+            image: [...image],
             prompt: PROMPT,
             max_tokens: 20,
         });
 
         const answer = String(result?.response ?? result?.description ?? '').trim().toLowerCase();
-        if (!answer) {
-            return null;
-        }
-
-        return /\byes\b/.test(answer) ? 'adult' : 'everyone';
+        if (/^yes(?:[.!]?$|,\s)/.test(answer)) return 'adult';
+        if (/^no[.!]?$/.test(answer)) return 'everyone';
+        return null;
     },
 };
 
@@ -58,7 +53,39 @@ async function runWithFallback(env, models, input) {
     throw lastError;
 }
 
-function looksLikeImage(response, fileId) {
+async function readImage(response) {
+    if (!response.body || Number(response.headers.get('Content-Length')) > MAX_MODERATED_BYTES) return null;
+
+    const reader = response.clone().body.getReader();
+    const chunks = [];
+    let length = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            length += value.byteLength;
+            if (length > MAX_MODERATED_BYTES) {
+                // The original response still owns the other branch of the stream.
+                void reader.cancel().catch(() => {});
+                return null;
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+
+    if (!length) return null;
+    const image = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+        image.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return image;
+}
+
+export function isModeratableImage(response, fileId) {
     const contentType = response.headers.get('Content-Type') || '';
-    return contentType.startsWith('image/') || IMAGE_EXTENSION_PATTERN.test(String(fileId));
+    return contentType.toLowerCase().startsWith('image/') || IMAGE_EXTENSION_PATTERN.test(String(fileId));
 }

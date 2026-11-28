@@ -43,9 +43,9 @@ describe('moderation providers', function () {
       assert.strictEqual(getModerationProvider({}).key, 'none');
     });
 
-    it('auto-selects moderatecontent when an API key is present', async function () {
+    it('ignores the retired moderation service key', async function () {
       const { getModerationProvider } = await import('../src/moderation/index.js');
-      assert.strictEqual(getModerationProvider({ ModerateContentApiKey: 'key' }).key, 'moderatecontent');
+      assert.strictEqual(getModerationProvider({ ModerateContentApiKey: 'key' }).key, 'none');
     });
 
     it('auto-selects cloudflare-ai when an AI binding is present', async function () {
@@ -55,7 +55,7 @@ describe('moderation providers', function () {
 
     it('lets MODERATION_PROVIDER override auto-detection', async function () {
       const { getModerationProvider } = await import('../src/moderation/index.js');
-      const env = { ModerateContentApiKey: 'key', AI: {}, MODERATION_PROVIDER: 'none' };
+      const env = { AI: {}, MODERATION_PROVIDER: 'none' };
       assert.strictEqual(getModerationProvider(env).key, 'none');
     });
 
@@ -108,6 +108,59 @@ describe('moderation providers', function () {
       assert.strictEqual(res.status, 302);
       assert.strictEqual(res.headers.get('Location'), 'https://example.com/block-img.html');
       assert.strictEqual(img_url.snapshot('cat.png').metadata.Label, 'adult');
+    });
+
+    it('moderates an entire ranged image once and preserves partial delivery', async function () {
+      const { onRequest } = await import('../src/file/[id].js');
+      const img_url = createMockKV({ 'cat.png': baseMetadata });
+      const AI = createMockAI('no');
+      const rangeHeaders = [];
+
+      fetchMock = installFetchMock(async (_input, init) => {
+        const range = new Headers(init?.headers).get('Range');
+        rangeHeaders.push(range);
+        return new Response(range ? 'image' : 'image-body', {
+          status: range ? 206 : 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      });
+
+      async function requestRange() {
+        return onRequest(makeContext({
+          request: new Request('https://example.com/file/cat.png', { headers: { Range: 'bytes=0-4' } }),
+          env: { img_url, AI },
+          params: { id: 'cat.png' },
+        }));
+      }
+
+      for (let index = 0; index < 2; index++) {
+        const response = await requestRange();
+        assert.strictEqual(response.status, 206);
+        assert.strictEqual(await response.text(), 'image');
+      }
+      assert.deepStrictEqual(rangeHeaders, ['bytes=0-4', null, 'bytes=0-4']);
+      assert.strictEqual(AI.calls.length, 1);
+      assert.strictEqual(Buffer.from(AI.calls[0].input.image).toString(), 'image-body');
+    });
+
+    it('leaves the label pending when Workers AI cannot determine a verdict', async function () {
+      const { onRequest } = await import('../src/file/[id].js');
+      const img_url = createMockKV({ 'cat.png': baseMetadata });
+      const AI = createMockAI('I cannot determine whether the image is explicit.');
+
+      fetchMock = installFetchMock(async () => new Response('image-body', {
+        headers: { 'Content-Type': 'image/png' },
+      }));
+
+      const response = await onRequest(makeContext({
+        request: new Request('https://example.com/file/cat.png'),
+        env: { img_url, AI },
+        params: { id: 'cat.png' },
+      }));
+
+      assert.strictEqual(response.status, 200);
+      assert.strictEqual(await response.text(), 'image-body');
+      assert.strictEqual(img_url.snapshot('cat.png').metadata.Label, 'None');
     });
 
     it('uses the current llama vision model by default', async function () {
@@ -240,7 +293,7 @@ describe('moderation providers', function () {
 
       const res = await onRequest(makeContext({
         request: new Request('https://example.com/file/cat.png'),
-        env: { img_url, AI, ModerateContentApiKey: 'moderate-key' },
+        env: { img_url, AI },
         params: { id: 'cat.png' },
       }));
 
@@ -249,9 +302,10 @@ describe('moderation providers', function () {
       assert.strictEqual(fetchMock.calls.length, 1, 'only the file fetch should happen');
     });
 
-    it('MODERATION_PROVIDER=none disables moderation even with a legacy key set', async function () {
+    it('MODERATION_PROVIDER=none disables moderation even with an AI binding', async function () {
       const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
+      const AI = createMockAI('yes');
 
       fetchMock = installFetchMock(async () => new Response('image-body', {
         status: 200,
@@ -260,12 +314,12 @@ describe('moderation providers', function () {
 
       const res = await onRequest(makeContext({
         request: new Request('https://example.com/file/cat.png'),
-        env: { img_url, ModerateContentApiKey: 'moderate-key', MODERATION_PROVIDER: 'none' },
+        env: { img_url, AI, MODERATION_PROVIDER: 'none' },
         params: { id: 'cat.png' },
       }));
 
       assert.strictEqual(res.status, 200);
-      assert.strictEqual(fetchMock.calls.length, 1, 'no moderation request should be made');
+      assert.strictEqual(AI.calls.length, 0);
     });
   });
 });

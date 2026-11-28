@@ -187,60 +187,6 @@ describe('file proxy function', function () {
     assert.strictEqual(res.headers.get('Location'), 'https://example.com/block-img.html');
   });
 
-  it('runs moderation and stores the returned label for allowed files', async function () {
-    const onRequest = await getOnRequest();
-    const img_url = createMockKV({
-      'cat.png': baseMetadata,
-    });
-
-    fetchMock = installFetchMock(async (input, init, calls) => {
-      if (calls.length === 1) {
-        assert.strictEqual(String(input), 'https://telegra.ph//file/cat.png');
-        return new Response('image-body', { status: 200 });
-      }
-
-      assert.strictEqual(String(input), 'https://api.moderatecontent.com/moderate/?key=moderate-key&url=https://telegra.ph/file/cat.png');
-      return Response.json({ rating_label: 'everyone' });
-    });
-
-    const res = await onRequest(makeContext({
-      request: new Request('https://example.com/file/cat.png'),
-      env: { img_url, ModerateContentApiKey: 'moderate-key' },
-      params: { id: 'cat.png' },
-    }));
-
-    assert.strictEqual(res.status, 200);
-    assert.strictEqual(await res.text(), 'image-body');
-    assert.strictEqual(img_url.snapshot('cat.png').metadata.Label, 'everyone');
-  });
-
-  it('runs moderation and redirects adult files after saving metadata', async function () {
-    const onRequest = await getOnRequest();
-    const img_url = createMockKV({
-      'cat.png': baseMetadata,
-    });
-
-    fetchMock = installFetchMock(async (input, init, calls) => {
-      if (calls.length === 1) {
-        assert.strictEqual(String(input), 'https://telegra.ph//file/cat.png');
-        return new Response('image-body', { status: 200 });
-      }
-
-      assert.strictEqual(String(input), 'https://api.moderatecontent.com/moderate/?key=moderate-key&url=https://telegra.ph/file/cat.png');
-      return Response.json({ rating_label: 'adult' });
-    });
-
-    const res = await onRequest(makeContext({
-      request: new Request('https://example.com/file/cat.png'),
-      env: { img_url, ModerateContentApiKey: 'moderate-key' },
-      params: { id: 'cat.png' },
-    }));
-
-    assert.strictEqual(res.status, 302);
-    assert.strictEqual(res.headers.get('Location'), 'https://example.com/block-img.html');
-    assert.strictEqual(img_url.snapshot('cat.png').metadata.Label, 'adult');
-  });
-
   it('redirects non-whitelisted files when whitelist mode is enabled', async function () {
     const onRequest = await getOnRequest();
     const img_url = createMockKV({
@@ -279,7 +225,7 @@ describe('file proxy function', function () {
     assert.deepStrictEqual(img_url.operations.put, []);
   });
 
-  it('resolves short links for Telegraph-stored files', async function () {
+  it('resolves existing short links after disabling short-link generation', async function () {
     const onRequest = await getOnRequest();
     const img_url = createMockKV({
       'cat.png': { ...baseMetadata, shortId: 'AbC123' },
@@ -296,7 +242,7 @@ describe('file proxy function', function () {
 
     const res = await onRequest(makeContext({
       request: new Request('https://example.com/file/AbC123'),
-      env: { img_url, ENABLE_SHORT_URLS: 'true' },
+      env: { img_url, ENABLE_SHORT_URLS: 'false' },
       params: { id: 'AbC123' },
     }));
 
@@ -306,7 +252,7 @@ describe('file proxy function', function () {
     assert.strictEqual(fetchMock.calls.length, 1);
   });
 
-  it('resolves short links for Bot API files and fixes their Content-Type', async function () {
+  it('resolves short links for Bot API files after switching to R2', async function () {
     const onRequest = await getOnRequest();
     const telegramFileId = 'AgACAgEAAxkDAAMDZt1Gzs4W8dQPWiQJxO5YSH5X-gsAAt-sMRuWNelGOSaEM_9lHHgBAAMCAANtAAM2BA';
     const longId = `${telegramFileId}.png`;
@@ -333,7 +279,7 @@ describe('file proxy function', function () {
 
     const res = await onRequest(makeContext({
       request: new Request('https://example.com/file/ZzY987'),
-      env: { img_url, ENABLE_SHORT_URLS: 'true', TG_Bot_Token: 'bot-token' },
+      env: { img_url, STORAGE_PROVIDER: 'r2', TG_Bot_Token: 'bot-token' },
       params: { id: 'ZzY987' },
     }));
 

@@ -1,10 +1,5 @@
-import { moderateContentProvider } from './moderatecontent.js';
 import { cloudflareAiProvider } from './cloudflare-ai.js';
 
-// Moderation provider contract:
-//   key                                        - provider name usable in MODERATION_PROVIDER
-//   moderate(env, { fileId, search, response }) -> rating label string or null (no verdict)
-// Providers never block on failure — the caller treats errors and null as "not blocked".
 const noneProvider = {
     key: 'none',
     async moderate() {
@@ -12,33 +7,11 @@ const noneProvider = {
     },
 };
 
-const PROVIDERS = {
-    [moderateContentProvider.key]: moderateContentProvider,
-    [cloudflareAiProvider.key]: cloudflareAiProvider,
-    [noneProvider.key]: noneProvider,
-};
+export function getModerationMode(env) {
+    return String(env.MODERATION_PROVIDER || '').trim().toLowerCase()
+        || (env.AI ? 'cloudflare-ai' : 'none');
+}
 
 export function getModerationProvider(env) {
-    const name = (env.MODERATION_PROVIDER || '').toLowerCase();
-
-    if (name) {
-        const provider = PROVIDERS[name];
-        if (!provider) {
-            console.error(`Unknown MODERATION_PROVIDER: ${env.MODERATION_PROVIDER}`);
-            return noneProvider;
-        }
-        return provider;
-    }
-
-    // Auto-detection keeps existing deployments working without new config:
-    // a legacy API key selects moderatecontent, an AI binding selects Workers AI.
-    if (env.ModerateContentApiKey) {
-        return moderateContentProvider;
-    }
-
-    if (env.AI) {
-        return cloudflareAiProvider;
-    }
-
-    return noneProvider;
+    return getModerationMode(env) === 'cloudflare-ai' ? cloudflareAiProvider : noneProvider;
 }

@@ -11,15 +11,17 @@ const PROVIDERS = {
     [r2Provider.key]: r2Provider,
 };
 
-export function getUploadProvider(env) {
-    const name = (env.STORAGE_PROVIDER || telegramProvider.key).toLowerCase();
-    const provider = PROVIDERS[name];
+export function getUploadProviderName(env) {
+    return String(env.STORAGE_PROVIDER || '').trim().toLowerCase() || telegramProvider.key;
+}
 
-    if (!provider) {
+export function getUploadProvider(env) {
+    const name = getUploadProviderName(env);
+    if (!Object.hasOwn(PROVIDERS, name)) {
         throw new Error(`Unknown STORAGE_PROVIDER: ${env.STORAGE_PROVIDER}`);
     }
 
-    return provider;
+    return PROVIDERS[name];
 }
 
 // Ids are self-describing (R2 ids carry the 'r2-' prefix), so serving does not

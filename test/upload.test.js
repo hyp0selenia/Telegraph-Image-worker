@@ -240,6 +240,37 @@ describe('upload function', function () {
     assert.strictEqual(img_url.operations.put[0].key, 'doc-id.txt');
   });
 
+  it('accepts the administrator on protected uploads without granting the uploader management access', async function () {
+    const { onRequestPost } = await import('../src/upload.js');
+    const { authenticateManageRequest } = await import('../src/utils/auth.js');
+    const env = {
+      BASIC_USER: 'admin',
+      BASIC_PASS: 'admin-only',
+      UPLOAD_BASIC_USER: 'uploader',
+      UPLOAD_BASIC_PASS: 'upload-only',
+      STORAGE_PROVIDER: 'r2',
+      img_url: createMockKV(),
+      img_r2: { async put() {} },
+    };
+
+    for (const [credentials, expectedStatus] of [
+      ['admin:admin-only', 200],
+      ['uploader:upload-only', 200],
+      ['admin:upload-only', 401],
+      ['uploader:admin-only', 401],
+    ]) {
+      const request = await createUploadRequest(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+      request.headers.set('Authorization', `Basic ${btoa(credentials)}`);
+      const response = await onRequestPost(makeContext({ request, env }));
+      assert.strictEqual(response.status, expectedStatus);
+    }
+
+    const manage = new Request('https://example.com/api/manage/list', {
+      headers: { Authorization: `Basic ${btoa('uploader:upload-only')}` },
+    });
+    assert.strictEqual(authenticateManageRequest(manage, env).status, 401);
+  });
+
   it('returns a short link and stores the mapping when short URLs are enabled', async function () {
     const { onRequestPost } = await import('../src/upload.js');
     const img_url = createMockKV();

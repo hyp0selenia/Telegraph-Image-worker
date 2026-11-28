@@ -1,4 +1,5 @@
 {
+  "name": "telegraph-image",
   "scripts": {
     "test": "mocha",
     "ci-test": "mocha",
@@ -7,9 +8,7 @@
     "start:r2": "wrangler dev --env local --local --port 8080 --persist-to ./data --var STORAGE_PROVIDER:r2"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
     "mocha": "^10.6.0",
-    "wait-on": "^7.2.0",
     "wrangler": "^4.169.0"
   }
 }

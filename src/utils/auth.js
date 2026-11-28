@@ -97,7 +97,11 @@ export function authenticateUploadRequest(request, env) {
     return credentials;
   }
 
-  if (env.UPLOAD_BASIC_USER !== credentials.user || env.UPLOAD_BASIC_PASS !== credentials.pass) {
+  const isUploader = env.UPLOAD_BASIC_USER === credentials.user && env.UPLOAD_BASIC_PASS === credentials.pass;
+  const isAdmin = !isEmptyBinding(env.BASIC_USER) && !isEmptyBinding(env.BASIC_PASS)
+    && env.BASIC_USER === credentials.user && env.BASIC_PASS === credentials.pass;
+
+  if (!isUploader && !isAdmin) {
     return unauthorizedResponse('Invalid upload credentials.');
   }
 

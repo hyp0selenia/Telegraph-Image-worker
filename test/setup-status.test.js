@@ -77,7 +77,6 @@ describe('deployment setup status', function () {
 
     assert.strictEqual(getSetupStatus(base).checks.moderation, 'none');
     assert.strictEqual(getSetupStatus({ ...base, AI: {} }).checks.moderation, 'cloudflare-ai');
-    assert.strictEqual(getSetupStatus({ ...base, ModerateContentApiKey: 'k' }).checks.moderation, 'moderatecontent');
   });
 
   it('warns when a moderation provider is selected but unusable', async function () {
@@ -88,12 +87,25 @@ describe('deployment setup status', function () {
     assert.strictEqual(noBinding.checks.moderation, 'cloudflare-ai-missing-binding');
     assert.ok(noBinding.problems.some(p => p.severity === 'warning'));
 
-    const noKey = getSetupStatus({ ...base, MODERATION_PROVIDER: 'moderatecontent' });
-    assert.strictEqual(noKey.checks.moderation, 'moderatecontent-missing-key');
-    assert.ok(noKey.problems.some(p => p.severity === 'warning'));
+    const unknown = getSetupStatus({ ...base, MODERATION_PROVIDER: 'moderatecontent' });
+    assert.strictEqual(unknown.checks.moderation, 'unknown-provider');
+    assert.ok(unknown.problems.some(p => p.severity === 'warning'));
+
+    const noKV = getSetupStatus({ ...base, img_url: undefined, AI: {} });
+    assert.strictEqual(noKV.checks.moderation, 'cloudflare-ai-missing-kv');
+    assert.ok(noKV.problems.some(p => p.severity === 'warning' && p.message.includes('img_url')));
 
     // an unusable moderation provider must not make the deployment "not ready"
     assert.strictEqual(noBinding.ready, true);
+  });
+
+  it('names the missing upload credential and reports the site unavailable for uploads', async function () {
+    const { getSetupStatus } = await getModule();
+    const status = getSetupStatus({ STORAGE_PROVIDER: 'r2', img_r2: {}, UPLOAD_BASIC_USER: 'example' });
+
+    assert.strictEqual(status.ready, false);
+    assert.ok(status.problems.some(p => p.severity === 'error'
+      && p.message.includes('UPLOAD_BASIC_PASS') && p.message.includes('变量和机密')));
   });
 
   it('never echoes configured secret values into problem messages', async function () {
@@ -101,7 +113,6 @@ describe('deployment setup status', function () {
     const secret = 'super-secret-token-value';
     const status = getSetupStatus({
       TG_Bot_Token: secret,
-      ModerateContentApiKey: secret,
       UPLOAD_BASIC_PASS: secret,
       MODERATION_PROVIDER: 'cloudflare-ai',
     });

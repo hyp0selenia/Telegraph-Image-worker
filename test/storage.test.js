@@ -140,7 +140,7 @@ describe('storage providers', function () {
   });
 
   describe('r2 serving', function () {
-    it('serves r2 files without any upstream fetch, even without KV', async function () {
+    it('serves R2 files after switching to Telegram without KV or an upstream fetch', async function () {
       const { onRequest } = await import('../src/file/[id].js');
       const img_r2 = createMockR2();
       await img_r2.put('r2-0123456789abcdef0123456789abcdef.png', 'r2-image-bytes', {
@@ -153,7 +153,7 @@ describe('storage providers', function () {
 
       const res = await onRequest(makeContext({
         request: new Request('https://example.com/file/r2-0123456789abcdef0123456789abcdef.png'),
-        env: { img_r2 },
+        env: { img_r2, STORAGE_PROVIDER: 'telegram' },
         params: { id: 'r2-0123456789abcdef0123456789abcdef.png' },
       }));
 
@@ -161,6 +161,50 @@ describe('storage providers', function () {
       assert.strictEqual(res.headers.get('Content-Type'), 'image/png');
       assert.strictEqual(await res.text(), 'r2-image-bytes');
       assert.strictEqual(fetchMock.calls.length, 0);
+    });
+
+    it('returns inline PDF byte ranges with the full object size', async function () {
+      const { onRequest } = await import('../src/file/[id].js');
+      const id = 'r2-0123456789abcdef0123456789abcdef.pdf';
+      const rangeOptions = [];
+      const metadata = {
+        size: 10,
+        etag: 'mock-etag',
+        writeHttpMetadata(headers) {
+          headers.set('Content-Type', 'application/octet-stream');
+          headers.set('Content-Disposition', 'attachment');
+        },
+      };
+      const img_r2 = {
+        async head() { return metadata; },
+        async get(_id, options) {
+          rangeOptions.push(options);
+          return { ...metadata, body: '2345' };
+        },
+      };
+      async function fetchRange(range) {
+        return onRequest(makeContext({
+          request: new Request(`https://example.com/file/${id}`, { headers: { Range: range } }),
+          env: { img_r2 },
+          params: { id },
+        }));
+      }
+
+      const response = await fetchRange('bytes=2-5');
+      assert.strictEqual(response.status, 206);
+      assert.strictEqual(response.headers.get('Content-Range'), 'bytes 2-5/10');
+      assert.strictEqual(response.headers.get('Content-Length'), '4');
+      assert.strictEqual(response.headers.get('Content-Type'), 'application/pdf');
+      assert.strictEqual(response.headers.get('Content-Disposition'), `inline; filename="${id}"`);
+      assert.strictEqual(await response.text(), '2345');
+      assert.deepStrictEqual(rangeOptions, [{
+        range: { offset: 2, length: 4 },
+        onlyIf: { etagMatches: 'mock-etag' },
+      }]);
+
+      const invalid = await fetchRange('bytes=10-');
+      assert.strictEqual(invalid.status, 416);
+      assert.strictEqual(invalid.headers.get('Content-Range'), 'bytes */10');
     });
 
     it('returns 404 for missing r2 objects', async function () {

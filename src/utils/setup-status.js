@@ -1,3 +1,5 @@
+import { getModerationMode } from '../moderation/index.js';
+import { getUploadProviderName } from '../storage/index.js';
 import { isEmptyBinding } from './http.js';
 
 // Deployment self-check. Most support requests about this project are a missing
@@ -14,10 +16,12 @@ export function getSetupStatus(env) {
     storage,
     dashboard: env.img_url ? 'ok' : 'unbound',
     moderation: moderationStatus(env),
+    uploadAuthMissing: missingCredential(env, 'UPLOAD_BASIC_USER', 'UPLOAD_BASIC_PASS'),
+    adminAuthMissing: missingCredential(env, 'BASIC_USER', 'BASIC_PASS'),
   };
 
   return {
-    ready: storage.state === 'ok',
+    ready: storage.state === 'ok' && !checks.uploadAuthMissing,
     checks: {
       storage: storage.state,
       storageProvider: storage.provider,
@@ -29,7 +33,7 @@ export function getSetupStatus(env) {
 }
 
 function storageStatus(env) {
-  const provider = (env.STORAGE_PROVIDER || 'telegram').toLowerCase();
+  const provider = getUploadProviderName(env);
 
   if (provider === 'r2') {
     return {
@@ -40,7 +44,7 @@ function storageStatus(env) {
   }
 
   if (provider !== 'telegram') {
-    return { provider, state: 'unknown-provider', missing: ['STORAGE_PROVIDER'] };
+    return { provider: 'unknown', state: 'unknown-provider', missing: ['STORAGE_PROVIDER'] };
   }
 
   const missing = [];
@@ -55,19 +59,19 @@ function storageStatus(env) {
 }
 
 function moderationStatus(env) {
-  const explicit = (env.MODERATION_PROVIDER || '').toLowerCase();
-  if (explicit) {
-    if (explicit === 'cloudflare-ai') return env.AI ? 'cloudflare-ai' : 'cloudflare-ai-missing-binding';
-    if (explicit === 'moderatecontent') {
-      return isEmptyBinding(env.ModerateContentApiKey) ? 'moderatecontent-missing-key' : 'moderatecontent';
-    }
-    if (explicit === 'none') return 'none';
-    return 'unknown-provider';
-  }
+  const mode = getModerationMode(env);
+  if (mode === 'none') return 'none';
+  if (mode !== 'cloudflare-ai') return 'unknown-provider';
+  if (!env.AI) return 'cloudflare-ai-missing-binding';
+  if (!env.img_url) return 'cloudflare-ai-missing-kv';
+  return 'cloudflare-ai';
+}
 
-  if (!isEmptyBinding(env.ModerateContentApiKey)) return 'moderatecontent';
-  if (env.AI) return 'cloudflare-ai';
-  return 'none';
+function missingCredential(env, user, pass) {
+  const hasUser = !isEmptyBinding(env[user]);
+  const hasPass = !isEmptyBinding(env[pass]);
+  if (hasUser === hasPass) return null;
+  return hasUser ? pass : user;
 }
 
 // Messages name the variable or binding to fix and where to set it, because the
@@ -92,7 +96,21 @@ function problemsFor(storage, checks) {
   if (storage.state === 'unknown-provider') {
     problems.push({
       severity: 'error',
-      message: `上传不可用：STORAGE_PROVIDER 的值 "${storage.provider}" 无法识别，可用值为 telegram 或 r2。`,
+      message: '上传不可用：STORAGE_PROVIDER 的值无法识别。请在「设置 → 变量和机密」中改为 telegram 或 r2。',
+    });
+  }
+
+  if (checks.uploadAuthMissing) {
+    problems.push({
+      severity: 'error',
+      message: `上传不可用：缺少 ${checks.uploadAuthMissing}。请在 Worker 的「设置 → 变量和机密」中补齐上传账号和密码。`,
+    });
+  }
+
+  if (checks.adminAuthMissing) {
+    problems.push({
+      severity: 'warning',
+      message: `后台鉴权配置不完整：缺少 ${checks.adminAuthMissing}。请在 Worker 的「设置 → 变量和机密」中补齐后台账号和密码。`,
     });
   }
 
@@ -106,21 +124,21 @@ function problemsFor(storage, checks) {
   if (checks.moderation === 'cloudflare-ai-missing-binding') {
     problems.push({
       severity: 'warning',
-      message: '图片审查未生效：MODERATION_PROVIDER=cloudflare-ai 但没有绑定 Workers AI（变量名 AI）。',
+      message: '图片审查未生效：缺少 Workers AI 绑定 AI。请在 wrangler.jsonc 的 ai.binding 中配置，然后重新部署。',
     });
   }
 
-  if (checks.moderation === 'moderatecontent-missing-key') {
+  if (checks.moderation === 'cloudflare-ai-missing-kv') {
     problems.push({
       severity: 'warning',
-      message: '图片审查未生效：MODERATION_PROVIDER=moderatecontent 但没有设置 ModerateContentApiKey。该服务已停止新用户注册，建议改用 Workers AI。',
+      message: '图片审查未生效：缺少保存审查结果的 img_url KV 绑定。请在 wrangler.jsonc 的 kv_namespaces 中配置。',
     });
   }
 
   if (checks.moderation === 'unknown-provider') {
     problems.push({
       severity: 'warning',
-      message: 'MODERATION_PROVIDER 的值无法识别，审查已按 none 处理。可用值为 cloudflare-ai、moderatecontent、none。',
+      message: '图片审查未生效：请在「设置 → 变量和机密」中将 MODERATION_PROVIDER 改为 cloudflare-ai 或 none。',
     });
   }
 

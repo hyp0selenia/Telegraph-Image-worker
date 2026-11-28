@@ -37,7 +37,8 @@
           .upload-auth h2 { margin: 0 0 1rem; font-size: 1.2rem; }
           .upload-auth label { display: block; margin: .75rem 0 .3rem; }
           .upload-auth input { display: block; width: 100%; box-sizing: border-box; padding: .55rem; border: 1px solid #aab7c8; border-radius: .35rem; font: inherit; }
-          .upload-auth p { margin: .75rem 0 0; color: #a42732; }
+          .upload-auth p { margin: .75rem 0 0; }
+          .upload-auth [role=alert] { color: #a42732; }
           .upload-auth [hidden] { display: none; }
           .upload-auth .actions { display: flex; gap: .65rem; justify-content: flex-end; margin-top: 1.25rem; }
           .upload-auth button { border: 0; border-radius: .35rem; padding: .5rem 1rem; font: inherit; cursor: pointer; }
@@ -45,6 +46,7 @@
         </style>
         <form method="dialog">
           <h2 id="upload-auth-title">上传验证</h2>
+          <p>可使用上传账号或管理员账号。</p>
           <label for="upload-username">上传账号</label>
           <input id="upload-username" name="username" autocomplete="username" pattern="[^:]+" required autofocus>
           <label for="upload-password">上传密码</label>

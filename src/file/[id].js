@@ -5,9 +5,10 @@ import {
     isWhitelisted,
     putMetadata,
 } from "../utils/metadata.js";
-import { isShortUrlsEnabled, looksLikeShortId, resolveShortId } from "../utils/shortlink.js";
+import { looksLikeShortId, resolveShortId } from "../utils/shortlink.js";
 import { getServingProvider } from "../storage/index.js";
 import { getModerationProvider } from "../moderation/index.js";
+import { isModeratableImage } from "../moderation/cloudflare-ai.js";
 
 export async function onRequest(context) {
     const {
@@ -27,7 +28,8 @@ export async function onRequest(context) {
     }
 
     const fileId = await resolveRequestedId(env, params.id);
-    const response = await getServingProvider(fileId).fetchFile(env, request, url, fileId);
+    const storage = getServingProvider(fileId);
+    const response = await storage.fetchFile(env, request, url, fileId);
 
     // If the response is OK, proceed with further checks
     if (!response.ok) return response;
@@ -61,7 +63,12 @@ export async function onRequest(context) {
     }
 
     // If no metadata or further actions required, moderate content and add to KV if needed
-    const moderationResult = await moderateFile(env, url, fileId, metadata, response);
+    const moderationResult = await moderateFile(env, fileId, metadata, response, async () => {
+        const headers = new Headers(request.headers);
+        headers.delete('Range');
+        headers.delete('If-Range');
+        return storage.fetchFile(env, new Request(request, { headers }), url, fileId);
+    });
     if (moderationResult.blocked) {
         await putMetadata(env, fileId, metadata);
         return Response.redirect(`${url.origin}/block-img.html`, 302);
@@ -78,7 +85,7 @@ export async function onRequest(context) {
 // Short ids are resolved before the file URL is built, so short links work for
 // Telegraph-stored files as well as Bot API files.
 async function resolveRequestedId(env, requestedId) {
-    if (!env.img_url || !isShortUrlsEnabled(env) || requestedId.includes('.') || !looksLikeShortId(requestedId)) {
+    if (!env.img_url || !looksLikeShortId(requestedId)) {
         return requestedId;
     }
 
@@ -127,58 +134,62 @@ function matchesHost(pattern, host) {
     return host === pattern;
 }
 
-async function moderateFile(env, url, fileId, metadata, response) {
+async function moderateFile(env, fileId, metadata, response, fetchFullResponse) {
     // A stored verdict is final — re-moderating every view would burn provider
     // quota (and for Workers AI, neuron allocation) for no new information.
     if (metadata.Label && metadata.Label !== LABEL.NONE) {
         return { blocked: isBlocked(metadata) };
     }
 
+    let moderationResponse = response;
     try {
         const provider = getModerationProvider(env);
-        const label = await provider.moderate(env, {
-            fileId,
-            search: url.search,
-            response,
-        });
+        if (response.status === 206 && provider.key === 'cloudflare-ai' && env.AI
+            && isModeratableImage(response, fileId)) {
+            moderationResponse = await fetchFullResponse();
+        }
+
+        const label = await provider.moderate(env, { fileId, response: moderationResponse });
 
         if (label) {
             metadata.Label = label;
         }
     } catch (error) {
         console.error("Error during content moderation: " + error.message);
+    } finally {
+        if (moderationResponse !== response) {
+            void moderationResponse.body?.cancel().catch(() => {});
+        }
     }
 
     return { blocked: isBlocked(metadata) };
 }
 
 function withFileHeaders(response, filename) {
-    const upstreamType = response.headers.get('Content-Type') || '';
-    const correctedType = isUsableContentType(upstreamType) ? null : contentTypeFromFilename(filename);
-    const effectiveType = correctedType || upstreamType;
-    const inline = isPreviewableContent(effectiveType) || isPreviewableFilename(filename);
+    const upstreamType = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+    const activeContent = ['text/html', 'text/xml', 'application/xml'].includes(upstreamType)
+        || upstreamType.endsWith('+xml') || /\.(?:svgz?|html?|xhtml|xml)$/i.test(filename);
+    const genericType = ['', 'application/octet-stream', 'binary/octet-stream', 'text/plain', 'application/ogg'].includes(upstreamType);
+    const correctedType = genericType ? contentTypeFromFilename(filename) : null;
+    const inline = isPreviewableContent(correctedType || upstreamType);
 
-    if (!correctedType && !inline) {
-        return response;
-    }
+    if (!activeContent && !inline) return response;
 
     const headers = new Headers(response.headers);
-    if (correctedType) {
+    const disposition = activeContent ? 'attachment' : 'inline';
+    if (activeContent) {
+        headers.set('Content-Type', 'application/octet-stream');
+    } else if (correctedType) {
         headers.set('Content-Type', correctedType);
     }
-    if (inline) {
-        headers.set('Content-Disposition', `inline; filename="${escapeFilename(filename)}"`);
-    }
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Content-Disposition', `${disposition}; filename="${escapeFilename(filename)}"`);
 
     return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
         headers,
     });
-}
-
-function isUsableContentType(contentType) {
-    return contentType !== '' && !contentType.startsWith('application/octet-stream');
 }
 
 // svg is deliberately absent: serving user uploads as image/svg+xml would allow
@@ -210,20 +221,18 @@ const CONTENT_TYPES_BY_EXTENSION = {
 
 function contentTypeFromFilename(filename) {
     const extension = String(filename).split('.').pop().toLowerCase();
-    return CONTENT_TYPES_BY_EXTENSION[extension] || null;
+    return Object.hasOwn(CONTENT_TYPES_BY_EXTENSION, extension)
+        ? CONTENT_TYPES_BY_EXTENSION[extension]
+        : null;
 }
 
 function isPreviewableContent(contentType) {
     return contentType.startsWith('image/')
         || contentType.startsWith('video/')
         || contentType.startsWith('audio/')
-        || contentType.startsWith('application/pdf');
-}
-
-function isPreviewableFilename(filename) {
-    return /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp|apng|mp4|m4v|mov|webm|ogv|mp3|m4a|ogg|oga|wav|flac|aac|pdf)$/i.test(String(filename));
+        || contentType === 'application/pdf';
 }
 
 function escapeFilename(filename) {
-    return String(filename).replace(/["\\]/g, '_');
+    return String(filename).replace(/[^\x20-\x7E]|["\\]/g, '_');
 }
