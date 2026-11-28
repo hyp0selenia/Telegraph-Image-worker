@@ -59,34 +59,40 @@
 </head>
 <body>
   <div class="box"></div>
-  <button id="loadMore" style="display:block;margin:16px auto;" onclick="loadMore()">加载更多</button>
+  <button id="loadMore" style="display:none;margin:16px auto;" onclick="loadMore()">加载更多</button>
   <!-- 放大遮罩层 -->
     <div id="bigimg" onclick="closeBigImg();"></div>
 <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.4/dist/jquery.min.js"></script>
+<script src="/admin-session.js"></script>
 <script>
   var cursor = null;
-  function loadMore(){
-    $.ajax({
-      url: cursor
-        ? "./api/manage/list?cursor=" + encodeURIComponent(cursor)
-        : "./api/manage/list?limit=100",
-      dataType: "json",
-      success: function(data){
-        cursor = data.list_complete ? null : data.cursor;
-        var images = data.keys || [];
-        var targetElement = document.querySelector('.box');
-        let str = '';
-        for (let i = 0; i < images.length; i++){
-          if(images[i].name.indexOf('.mp4')>0) continue;
-          str += '<img onclick="showBigImg(this)" data-original="/file/'+images[i].name+'" src="/file/'+images[i].name+'">';
-        }
-        targetElement.insertAdjacentHTML('beforeend', str);
-        if(!cursor){ document.getElementById('loadMore').style.display='none'; }
-      },
-      error: function(){ alert("同步失败，请检查网络"); }
-    });
+  async function loadMore() {
+    const url = cursor
+      ? '/api/manage/list?cursor=' + encodeURIComponent(cursor)
+      : '/api/manage/list?limit=100';
+    try {
+      const data = await fetchAdminList(url, '/admin-waterfall');
+      if (!data) return;
+
+      cursor = data.list_complete ? null : data.cursor;
+      const container = document.querySelector('.box');
+      for (const file of data.keys || []) {
+        if (file.name.includes('.mp4')) continue;
+        const image = document.createElement('img');
+        image.src = '/file/' + encodeURIComponent(file.name);
+        image.dataset.original = image.src;
+        image.onclick = () => showBigImg(image);
+        container.appendChild(image);
+      }
+      document.getElementById('loadMore').style.display = cursor ? 'block' : 'none';
+    } catch (error) {
+      alert(error.message);
+    }
   }
-  loadMore();
+
+  checkAdminSession('/admin-waterfall')
+    .then(session => { if (session) return loadMore(); })
+    .catch(error => alert(error.message));
 </script>
 </body>
 <script>

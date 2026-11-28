@@ -121,6 +121,7 @@
 <!-- import JavaScript -->
 <script src="https://cdn.jsdelivr.net/npm/element-ui@2.15.3/lib/index.js"
   integrity="sha256-OFVFYfqhQ9nDnKh+NfIsefpy/fnjTwkK909ZYgo45nw=" crossorigin="anonymous"></script>
+<script src="/admin-session.js"></script>
 <script>
   var app = new Vue({
     el: '#app',
@@ -178,7 +179,7 @@
 
           fetch("./api/manage/delete/" + key, requestOptions)
             .then(response => response.text())
-            .then(result => { console.log(result); this.tableData.remove(index); })
+            .then(result => { console.log(result); this.tableData.splice(index, 1); })
             .catch(error => { alert("An error occurred while synchronizing data with the server, please check the network connection"); console.log('error', error) });
 
         } else {
@@ -275,66 +276,20 @@
       },
     },
 
-    mounted() {
-      //check if the user is logged in
-      //read the basic auth credientials from the browser
-      var requestOptions = {
-        method: 'GET',
-        redirect: 'follow',
-        //include authorization credientials
-        credentials: 'include'
-      };
-      fetch("./api/manage/check", requestOptions)
-        .then(response => response.text())
-        .then(result => {
-          console.log(result);
-          if (result == "true") {
-            this.showLogoutButton = true;
-          } else if (result == "Not using basic auth.") {
+    async mounted() {
+      try {
+        const session = await checkAdminSession('/admin');
+        if (!session) return;
+        this.showLogoutButton = session.requiresAuth;
 
-          }
-          else {
-            window.location.href = "./api/manage/login";
-          }
-        })
-        .catch(error => { alert("An error occurred while synchronizing data with the server, please check the network connection"); console.log('error', error) });
-
-
-
-      Array.prototype.remove = function (from, to) {
-        var rest = this.slice((to || from) + 1 || this.length);
-        this.length = from < 0 ? this.length + from : from;
-        return this.push.apply(this, rest);
-      };
-      var requestOptions = {
-        method: 'GET',
-        redirect: 'follow',
-        //include authorization credientials
-        credentials: 'include'
-
-      };
-
-
-        fetch("./api/manage/list?limit=100", requestOptions)
-        //判断是否需要登录
-        .then(response => {
-          if (response.status == 401) {
-            alert("请先登录");
-            window.location.href = "./api/manage/login";
-          }
-          else {
-            return response;
-          }
-        })
-        .then(response => response.json())
-        .then(result => {
-          this.tableData = result.keys || [];
-          this.nextCursor = result.list_complete ? null : result.cursor;
-          console.log(result);
-          this.Number = this.tableData.length;
-        })
-        .catch(error => { alert("An error occurred while synchronizing data with the server, please check the network connection"); console.log('error', error) });
-
+        const result = await fetchAdminList('/api/manage/list?limit=100', '/admin');
+        if (!result) return;
+        this.tableData = result.keys || [];
+        this.nextCursor = result.list_complete ? null : result.cursor;
+        this.Number = this.tableData.length;
+      } catch (error) {
+        this.$message.error(error.message);
+      }
     }
   })
 

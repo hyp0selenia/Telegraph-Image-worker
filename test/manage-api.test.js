@@ -171,6 +171,53 @@ describe('Worker manage API authentication', function () {
     return worker.fetch(new Request('https://example.com/api/manage/' + path, { headers }), env);
   }
 
+  it('reports an unauthenticated browser session without challenging the background request', async function () {
+    const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    const res = await requestManage('check?session=1', env);
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.headers.get('WWW-Authenticate'), null);
+    assert.strictEqual(res.headers.get('Cache-Control'), 'no-store');
+    assert.deepStrictEqual(await res.json(), { status: 'login-required', requiresAuth: true });
+    assert.strictEqual(env.img_url.operations.list.length, 0);
+  });
+
+  it('reports the browser session for valid credentials and for a dashboard without basic auth', async function () {
+    const img_url = createMockKV();
+    const env = { img_url, BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    const headers = { Authorization: 'Basic ' + btoa('admin:secret') };
+    const authenticated = await requestManage('check?session=1', env, headers);
+    assert.deepStrictEqual(await authenticated.json(), { status: 'ready', requiresAuth: true });
+
+    const open = await requestManage('check?session=1', { img_url });
+    assert.deepStrictEqual(await open.json(), { status: 'ready', requiresAuth: false });
+
+    const disabled = await requestManage('check?session=1', {});
+    assert.strictEqual((await disabled.json()).status, 'disabled');
+  });
+
+  it('challenges again when the browser sends invalid credentials to the login page', async function () {
+    const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    for (const authorization of ['Basic ' + btoa('admin:wrong'), 'Basic invalid!']) {
+      const res = await requestManage('login?next=/admin', env, { Authorization: authorization });
+      assert.strictEqual(res.status, 401);
+      assert.match(res.headers.get('WWW-Authenticate'), /^Basic /);
+      assert.strictEqual(res.headers.get('Cache-Control'), 'no-store');
+    }
+  });
+
+  it('returns to the selected dashboard after login and ignores other redirect targets', async function () {
+    const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    const headers = { Authorization: 'Basic ' + btoa('admin:secret') };
+    const grid = await requestManage('login?next=/admin-imgtc', env, headers);
+    assert.strictEqual(grid.status, 302);
+    assert.strictEqual(grid.headers.get('Location'), 'https://example.com/admin-imgtc');
+    assert.strictEqual(grid.headers.get('Cache-Control'), 'no-store');
+
+    const foreign = await requestManage('login?next=https://other.example/admin', env, headers);
+    assert.strictEqual(foreign.headers.get('Location'), 'https://example.com/admin');
+  });
+
   it('challenges dashboard requests when configured credentials are absent', async function () {
     const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
     const res = await requestManage('list', env);

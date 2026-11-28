@@ -1,7 +1,7 @@
 import { onRequestGet as getConfig } from './api/config.js';
 import { onRequest as getWallpaper } from './api/bing/wallpaper/index.js';
 import { onRequest as blockFile } from './api/manage/block/[id].js';
-import { onRequest as checkLogin } from './api/manage/check.js';
+import { getAdminSession, onRequest as checkLogin } from './api/manage/check.js';
 import { onRequest as deleteFile } from './api/manage/delete/[id].js';
 import { onRequest as editFileName } from './api/manage/editName/[id].js';
 import { onRequest as listFiles } from './api/manage/list.js';
@@ -11,7 +11,7 @@ import { onRequest as toggleLike } from './api/manage/toggleLike/[id].js';
 import { onRequest as whitelistFile } from './api/manage/white/[id].js';
 import { onRequest as serveFile } from './file/[id].js';
 import { onRequestPost as uploadFile } from './upload.js';
-import { authenticateManageRequest } from './utils/auth.js';
+import { authenticateManageRequest, basicAuthChallengeResponse } from './utils/auth.js';
 
 const manageRoutes = new Map([
     ['/api/manage/check', checkLogin],
@@ -30,7 +30,8 @@ const manageFileRoutes = new Map([
 
 export default {
     async fetch(request, env) {
-        const pathname = new URL(request.url).pathname.replace(/\/$/, '');
+        const url = new URL(request.url);
+        const pathname = url.pathname.replace(/\/$/, '');
         const input = { request, env };
 
         try {
@@ -49,8 +50,17 @@ export default {
             const manageMatch = pathname.match(/^\/api\/manage\/([^/]+)\/([^/]+)$/);
             const manageHandler = manageMatch ? manageFileRoutes.get(manageMatch[1]) : manageRoutes.get(pathname);
             if (manageHandler) {
+                if (manageHandler === checkLogin && request.method === 'GET' && url.searchParams.get('session') === '1') {
+                    return getAdminSession(input);
+                }
+
                 const authResponse = authenticateManageRequest(request, env);
-                if (authResponse) return authResponse;
+                if (authResponse) {
+                    if (manageHandler === login && (authResponse.status === 400 || authResponse.status === 401)) {
+                        return basicAuthChallengeResponse();
+                    }
+                    return authResponse;
+                }
 
                 return manageMatch
                     ? await callWithId(manageHandler, input, manageMatch[2])

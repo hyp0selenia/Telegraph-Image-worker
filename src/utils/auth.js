@@ -11,7 +11,14 @@ export function basicAuthentication(request) {
     return badRequestResponse('Malformed authorization header.');
   }
 
-  const buffer = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+  let value;
+  try {
+    value = atob(encoded);
+  } catch {
+    return badRequestResponse('Invalid authorization value.');
+  }
+
+  const buffer = Uint8Array.from(value, character => character.charCodeAt(0));
   const decoded = new TextDecoder().decode(buffer).normalize();
   const index = decoded.indexOf(':');
 
@@ -34,6 +41,7 @@ export function basicAuthChallengeResponse() {
     status: 401,
     headers: {
       'WWW-Authenticate': BASIC_AUTH_CHALLENGE,
+      'Cache-Control': 'no-store',
     },
   });
 }

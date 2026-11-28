@@ -261,6 +261,7 @@
 </body>
 <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.min.js"></script> <!-- Vue -->
 <script src="https://cdn.jsdelivr.net/npm/element-ui@2.15.3/lib/index.js"></script> <!-- ElementUI -->
+<script src="/admin-session.js"></script>
 <script>
   new Vue({
     el: '#app',
@@ -864,42 +865,39 @@
         }).catch(() => {});
       }
     },
-    mounted() {
+    async mounted() {
       window.addEventListener('resize', this.calculatePageSize);
       this.updateWindowWidth();
-      fetch("./api/manage/check", { method: 'GET', credentials: 'include' })
-        .then(response => response.text())
-        .then(result => result === "true" ? this.showLogoutButton = true : window.location.href = "./api/manage/login")
-        .catch(() => this.$message.error('同步数据时出错，请检查网络连接'));
-
-      // 获取文件列表数据
-        fetch("./api/manage/list?limit=100", { method: 'GET', credentials: 'include' })
-          .then(response => response.json())
-          .then(result => {
-            console.log("result: ", result);
-            const files = result.keys || [];
-            this.nextCursor = result.list_complete ? null : result.cursor;
-            this.tableData = files.map(file => ({
-              ...file,
-              selected: false,
-              metadata: {
-                ...file.metadata,
-                liked: file.metadata.liked ?? false,
-                fileName: file.metadata.fileName ?? file.name,
-                fileSize: file.metadata.fileSize ?? 0
-              }
-            }));
-            this.updateStats();
-            // 恢复设置
-            this.sortOption = localStorage.getItem('sortOption') || this.sortOption;
-            this.sortData(this.tableData);
-            this.fileType = localStorage.getItem('fileType') || this.fileType;
-            this.switchFileType(this.fileType);
-          })
-          .catch(() => this.$message.error('同步数据时出错，请检查网络连接'));
 
       if (localStorage.getItem('quickWebsites')) {
         this.quickWebsites = JSON.parse(localStorage.getItem('quickWebsites'));
+      }
+
+      try {
+        const session = await checkAdminSession('/admin-imgtc');
+        if (!session) return;
+        this.showLogoutButton = session.requiresAuth;
+
+        const result = await fetchAdminList('/api/manage/list?limit=100', '/admin-imgtc');
+        if (!result) return;
+        this.nextCursor = result.list_complete ? null : result.cursor;
+        this.tableData = (result.keys || []).map(file => ({
+          ...file,
+          selected: false,
+          metadata: {
+            ...file.metadata,
+            liked: file.metadata?.liked ?? false,
+            fileName: file.metadata?.fileName ?? file.name,
+            fileSize: file.metadata?.fileSize ?? 0
+          }
+        }));
+        this.updateStats();
+        this.sortOption = localStorage.getItem('sortOption') || this.sortOption;
+        this.sortData(this.tableData);
+        this.fileType = localStorage.getItem('fileType') || this.fileType;
+        this.switchFileType(this.fileType);
+      } catch (error) {
+        this.$message.error(error.message);
       }
     },
     beforeDestroy() {
