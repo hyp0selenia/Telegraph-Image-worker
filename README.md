@@ -15,6 +15,10 @@
 
 与Telegraph-Image原版几乎完全相同，仅仅将Pages迁移到Workers。
 
+## 与原版的区别
+
+请注意！该版本完全删除了对 moderatecontent 审查的支持，仅能使用 cloudflare-ai 审查。
+
 ### 本地部署
 
 使用 Node.js 24 并登录有部署权限的 Cloudflare 账号。
