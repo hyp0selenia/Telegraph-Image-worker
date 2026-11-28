@@ -1,15 +1,18 @@
 import { isEmptyBinding, jsonResponse, textResponse } from "../../utils/http.js";
 
-import { authenticateManageRequest } from '../../utils/auth.js';
+import { hasAdminSession } from '../../utils/admin-session.js';
 
-// Report the session without starting a Basic Auth challenge in a background fetch.
-export function getAdminSession({ request, env }) {
-    const authResponse = authenticateManageRequest(request, env);
+export async function getAdminSession({ request, env }) {
+    const requiresAuth = !isEmptyBinding(env.BASIC_USER);
     let status = 'ready';
-    if (authResponse) {
-        status = authResponse.ok ? 'disabled' : 'login-required';
+
+    if (isEmptyBinding(env.img_url)) {
+        status = 'disabled';
+    } else if (requiresAuth && !await hasAdminSession(request, env)) {
+        status = 'login-required';
     }
-    return jsonResponse({ status, requiresAuth: !isEmptyBinding(env.BASIC_USER) }, {
+
+    return jsonResponse({ status, requiresAuth }, {
         headers: { 'Cache-Control': 'no-store' },
     });
 }

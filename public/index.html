@@ -345,7 +345,7 @@ footer a:hover { opacity: .75; }
   // ---- wallpaper slideshow ----
   // Mirrors the original homepage: five Bing pictures cross-fading on a 30s
   // cycle, 6s apart. Any failure leaves the CSS gradient in place.
-  (function loadWallpapers() {
+  function loadWallpapers() {
     fetch('/api/bing/wallpaper').then(function (res) {
       if (!res.ok) throw new Error('wallpaper unavailable');
       return res.json();
@@ -362,12 +362,14 @@ footer a:hover { opacity: .75; }
         backdrop.appendChild(figure);
       });
     }).catch(function () { /* gradient fallback already painted */ });
-  })();
+  }
 
   // ---- site config (/api/config) ----
   fetch('/api/config').then(function (res) {
     if (!res.ok) throw new Error('config unavailable');
     return res.json();
+  }).catch(function () {
+    return {};
   }).then(function (config) {
     if (config.siteName) {
       document.getElementById('site-name').textContent = config.siteName;
@@ -375,20 +377,21 @@ footer a:hover { opacity: .75; }
     if (config.siteTitle) {
       document.title = config.siteTitle;
     }
-    // An explicit background replaces the slideshow entirely.
+    // Wait for the site config before starting the default slideshow.
     if (config.backgroundImage) {
       var backdrop = document.getElementById('backdrop');
-      backdrop.textContent = '';
       backdrop.style.backgroundImage = 'url("' + String(config.backgroundImage).replace(/"/g, '%22') + '")';
       backdrop.style.backgroundSize = 'cover';
       backdrop.style.backgroundPosition = 'center';
+    } else {
+      loadWallpapers();
     }
     if (config.showAdminEntry === false) {
       var adminLink = document.getElementById('admin-link');
       if (adminLink) adminLink.remove();
     }
     renderSetupProblems(config.problems);
-  }).catch(function () { /* defaults already in markup */ });
+  });
 
   // Show deployment problems (missing bindings/variables) instead of letting the
   // first upload fail with an opaque error.

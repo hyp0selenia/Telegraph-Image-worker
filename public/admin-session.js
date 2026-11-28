@@ -1,13 +1,32 @@
-// Keep the browser's Basic Auth challenge on a page navigation under /api/manage/.
 function openAdminLogin(returnPath) {
-  window.location.replace('/api/manage/login?next=' + encodeURIComponent(returnPath));
+  window.location.replace('/api/manage/login?session=1&next=' + encodeURIComponent(returnPath));
 }
 
+function adminFetch(path, options = {}) {
+  const url = new URL(path, window.location.origin);
+  if (url.origin !== window.location.origin || !url.pathname.startsWith('/api/manage/')) {
+    throw new Error('无效的后台接口地址。');
+  }
+
+  const headers = new Headers(options.headers);
+  headers.set('X-Admin-Session', '1');
+  return fetch(url, { ...options, headers, credentials: 'same-origin', cache: 'no-store' });
+}
+
+async function logoutAdmin() {
+  const response = await adminFetch('/api/manage/logout', { method: 'POST' });
+  if (!response.ok) {
+    throw new Error('退出登录失败（HTTP ' + response.status + '）');
+  }
+  window.location.replace('/');
+}
+
+window.addEventListener('pageshow', function (event) {
+  if (event.persisted) window.location.reload();
+});
+
 async function checkAdminSession(returnPath) {
-  const response = await fetch('/api/manage/check?session=1', {
-    credentials: 'same-origin',
-    cache: 'no-store',
-  });
+  const response = await adminFetch('/api/manage/check?session=1');
 
   if (!response.ok) {
     throw new Error(`无法检查后台登录状态（HTTP ${response.status}）`);
@@ -25,7 +44,7 @@ async function checkAdminSession(returnPath) {
 }
 
 async function fetchAdminList(url, returnPath) {
-  const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+  const response = await adminFetch(url);
   if (response.status === 401) {
     openAdminLogin(returnPath);
     return null;

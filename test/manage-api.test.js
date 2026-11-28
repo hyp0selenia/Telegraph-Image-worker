@@ -166,9 +166,19 @@ describe('manage API functions', function () {
 });
 
 describe('Worker manage API authentication', function () {
-  async function requestManage(path, env, headers) {
+  const origin = 'https://example.com';
+
+  async function requestManage(path, env, headers, options) {
     const { default: worker } = await import('../src/worker.js');
-    return worker.fetch(new Request('https://example.com/api/manage/' + path, { headers }), env);
+    return worker.fetch(new Request(origin + '/api/manage/' + path, { ...options, headers }), env);
+  }
+
+  function signIn(env, options = {}) {
+    const form = new URLSearchParams({ username: 'admin', password: options.password ?? 'secret' });
+    return requestManage('login?session=1&next=/admin-imgtc', env, { Origin: options.origin ?? origin }, {
+      method: 'POST',
+      body: form,
+    });
   }
 
   it('reports an unauthenticated browser session without challenging the background request', async function () {
@@ -185,8 +195,12 @@ describe('Worker manage API authentication', function () {
   it('reports the browser session for valid credentials and for a dashboard without basic auth', async function () {
     const img_url = createMockKV();
     const env = { img_url, BASIC_USER: 'admin', BASIC_PASS: 'secret' };
-    const headers = { Authorization: 'Basic ' + btoa('admin:secret') };
-    const authenticated = await requestManage('check?session=1', env, headers);
+    const login = await signIn(env);
+    assert.strictEqual(login.status, 303);
+    assert.strictEqual(login.headers.get('Location'), origin + '/admin-imgtc');
+    const cookie = login.headers.get('Set-Cookie');
+    assert.match(cookie, /Path=\/api\/manage; Max-Age=28800; HttpOnly; Secure; SameSite=Strict$/);
+    const authenticated = await requestManage('check?session=1', env, { Cookie: cookie.split(';', 1)[0] });
     assert.deepStrictEqual(await authenticated.json(), { status: 'ready', requiresAuth: true });
 
     const open = await requestManage('check?session=1', { img_url });
@@ -196,7 +210,43 @@ describe('Worker manage API authentication', function () {
     assert.strictEqual((await disabled.json()).status, 'disabled');
   });
 
-  it('challenges again when the browser sends invalid credentials to the login page', async function () {
+  it('revokes the browser session and rejects cached Basic credentials after logout', async function () {
+    const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    const login = await signIn(env);
+    const headers = {
+      Cookie: login.headers.get('Set-Cookie').split(';', 1)[0],
+      'X-Admin-Session': '1',
+      Authorization: 'Basic ' + btoa('admin:secret'),
+    };
+
+    const list = await requestManage('list', env, headers);
+    assert.strictEqual(list.status, 200);
+    assert.strictEqual(list.headers.get('Cache-Control'), 'no-store');
+    assert.deepStrictEqual((await list.json()).keys, []);
+
+    const logout = await requestManage('logout', env, { ...headers, Origin: origin }, { method: 'POST' });
+    assert.strictEqual(logout.status, 204);
+    assert.match(logout.headers.get('Set-Cookie'), /^__Secure-telegraph-admin=;[^;]*; Max-Age=0;/);
+    assert.deepStrictEqual(env.img_url.operations.delete, [env.img_url.operations.put[0].key]);
+
+    const replay = await requestManage('list', env, headers);
+    assert.strictEqual(replay.status, 401);
+    assert.strictEqual(replay.headers.get('WWW-Authenticate'), null);
+    const probe = await requestManage('check?session=1', env, headers);
+    assert.strictEqual((await probe.json()).status, 'login-required');
+  });
+
+  it('rejects unsafe session actions and incorrect login credentials', async function () {
+    const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    assert.strictEqual((await signIn(env, { origin: 'https://other.example' })).status, 403);
+    assert.strictEqual((await signIn(env, { password: 'wrong' })).status, 401);
+    assert.strictEqual((await requestManage('logout', env, { Origin: 'https://other.example' }, { method: 'POST' })).status, 403);
+    assert.strictEqual((await requestManage('logout', env)).status, 405);
+    assert.strictEqual(env.img_url.operations.put.length, 0);
+    assert.strictEqual(env.img_url.operations.delete.length, 0);
+  });
+
+  it('challenges again when a Basic Auth client sends invalid credentials to the login endpoint', async function () {
     const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
     for (const authorization of ['Basic ' + btoa('admin:wrong'), 'Basic invalid!']) {
       const res = await requestManage('login?next=/admin', env, { Authorization: authorization });

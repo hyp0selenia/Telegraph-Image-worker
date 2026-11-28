@@ -376,7 +376,13 @@
     },
     methods: {
       refreshDashboard() {location.reload();},  // 刷新页面
-      handleLogout() { window.location.href = '/'; },  // 退出登录
+      async handleLogout() {
+        try {
+          await logoutAdmin();
+        } catch (error) {
+          this.$message.error(error.message);
+        }
+      },
       handlePageChange(page) { this.currentPage = page; },  // 切换页面
         handleUpload() { this.$refs.fileInput.click(); },  // 打开文件选择对话框
         sort(command) { this.sortOption = command; },  // 切换排序方式
@@ -384,10 +390,10 @@
         loadMore() {
           const opts = { method: 'GET', credentials: 'include' };
           const url = this.nextCursor
-            ? `./api/manage/list?cursor=${encodeURIComponent(this.nextCursor)}`
-            : `./api/manage/list?limit=100`;
+            ? `/api/manage/list?cursor=${encodeURIComponent(this.nextCursor)}`
+            : `/api/manage/list?limit=100`;
 
-          fetch(url, opts)
+          adminFetch(url, opts)
             .then(r => r.json())
             .then(result => {
               const files = result.keys || [];
@@ -536,7 +542,7 @@
         event.target.value = '';
       },
         refreshFileList() {  // 不刷新页面,仅更新数据
-          fetch("./api/manage/list?limit=100", { method: 'GET', credentials: 'include' })
+          adminFetch("/api/manage/list?limit=100", { method: 'GET', credentials: 'include' })
             .then(response => response.json())
             .then(result => {
               const files = result.keys || [];
@@ -567,7 +573,7 @@
         this.tableData[fileIndex].metadata.liked = !(this.tableData[fileIndex].metadata.liked ?? false);
         // 发送请求更新服务器数据
         var requestOptions = { method: 'GET', redirect: 'follow', credentials: 'include' };
-        fetch(`./api/manage/toggleLike/${name}`, requestOptions)
+        adminFetch(`/api/manage/toggleLike/${name}`, requestOptions)
           .then(response => response.json())
           .then(result => {
             if (!result.success) {  // 如果服务器更新失败，将状态还原
@@ -588,7 +594,7 @@
           cancelButtonText: '取消',
           type: 'warning'
         }).then(() => {
-          fetch(`./api/manage/delete/${key}`, { method: 'GET', credentials: 'include' })
+          adminFetch(`/api/manage/delete/${key}`, { method: 'GET', credentials: 'include' })
             .then(response => response.ok ? this.tableData.splice(index, 1) : Promise.reject())
             .then(() => {
               this.updateStats();
@@ -627,7 +633,7 @@
           cancelButtonText: '取消',
           type: 'warning'
         }).then(() => {
-          const promises = this.selectedFiles.map(file => fetch(`./api/manage/delete/${file.name}`, { method: 'GET', credentials: 'include' }));
+          const promises = this.selectedFiles.map(file => adminFetch(`/api/manage/delete/${file.name}`, { method: 'GET', credentials: 'include' }));
 
           Promise.all(promises)
             .then(results => {
@@ -671,7 +677,7 @@
           cancelButtonText: '取消',
           type: 'warning'
         }).then(() => {
-          const promises = this.selectedFiles.map(file => fetch(`./api/manage/${type.toLowerCase()}/${file.name}`, { method: 'GET', credentials: 'include' }));
+          const promises = this.selectedFiles.map(file => adminFetch(`/api/manage/${type.toLowerCase()}/${file.name}`, { method: 'GET', credentials: 'include' }));
 
           Promise.all(promises)
             .then(responses => {
@@ -848,7 +854,7 @@
             return true;
           }
         }).then(({ value }) => {
-          fetch(`./api/manage/editName/${item.name}?newName=${encodeURIComponent(value)}`, {
+          adminFetch(`/api/manage/editName/${item.name}?newName=${encodeURIComponent(value)}`, {
             method: 'GET',
             credentials: 'include'
           })

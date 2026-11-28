@@ -5,12 +5,13 @@ import { getAdminSession, onRequest as checkLogin } from './api/manage/check.js'
 import { onRequest as deleteFile } from './api/manage/delete/[id].js';
 import { onRequest as editFileName } from './api/manage/editName/[id].js';
 import { onRequest as listFiles } from './api/manage/list.js';
-import { onRequest as login } from './api/manage/login.js';
+import { handleAdminLogin, onRequest as login } from './api/manage/login.js';
 import { onRequest as logout } from './api/manage/logout.js';
 import { onRequest as toggleLike } from './api/manage/toggleLike/[id].js';
 import { onRequest as whitelistFile } from './api/manage/white/[id].js';
 import { onRequest as serveFile } from './file/[id].js';
 import { onRequestPost as uploadFile } from './upload.js';
+import { authenticateAdminSession } from './utils/admin-session.js';
 import { authenticateManageRequest, basicAuthChallengeResponse } from './utils/auth.js';
 
 const manageRoutes = new Map([
@@ -50,11 +51,20 @@ export default {
             const manageMatch = pathname.match(/^\/api\/manage\/([^/]+)\/([^/]+)$/);
             const manageHandler = manageMatch ? manageFileRoutes.get(manageMatch[1]) : manageRoutes.get(pathname);
             if (manageHandler) {
-                if (manageHandler === checkLogin && request.method === 'GET' && url.searchParams.get('session') === '1') {
-                    return getAdminSession(input);
+                if (manageHandler === logout) return await logout(input);
+
+                const sessionMode = url.searchParams.get('session') === '1';
+                if (manageHandler === login && (sessionMode || request.headers.get('Sec-Fetch-Mode') === 'navigate')) {
+                    return await handleAdminLogin(input);
+                }
+                if (manageHandler === checkLogin && request.method === 'GET' && sessionMode) {
+                    return await getAdminSession(input);
                 }
 
-                const authResponse = authenticateManageRequest(request, env);
+                const browserRequest = request.headers.get('X-Admin-Session') === '1';
+                const authResponse = browserRequest
+                    ? await authenticateAdminSession(request, env)
+                    : authenticateManageRequest(request, env);
                 if (authResponse) {
                     if (manageHandler === login && (authResponse.status === 400 || authResponse.status === 401)) {
                         return basicAuthChallengeResponse();
@@ -62,9 +72,12 @@ export default {
                     return authResponse;
                 }
 
-                return manageMatch
+                const response = manageMatch
                     ? await callWithId(manageHandler, input, manageMatch[2])
                     : await manageHandler(input);
+
+                if (browserRequest) response.headers.set('Cache-Control', 'no-store');
+                return response;
             }
 
             const fileMatch = pathname.match(/^\/file\/([^/]+)$/);

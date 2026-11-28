@@ -154,7 +154,7 @@
             credentials: 'include'
           };
 
-          fetch("./api/manage/block/" + key, requestOptions)
+          adminFetch("/api/manage/block/" + key, requestOptions)
             .then(response => response.text())
             .then(result => {
               console.log(result);
@@ -177,7 +177,7 @@
             credentials: 'include'
           };
 
-          fetch("./api/manage/delete/" + key, requestOptions)
+          adminFetch("/api/manage/delete/" + key, requestOptions)
             .then(response => response.text())
             .then(result => { console.log(result); this.tableData.splice(index, 1); })
             .catch(error => { alert("An error occurred while synchronizing data with the server, please check the network connection"); console.log('error', error) });
@@ -196,7 +196,7 @@
             //include authorization credientials
             credentials: 'include'
           };
-          fetch("./api/manage/white/" + key, requestOptions)
+          adminFetch("/api/manage/white/" + key, requestOptions)
             .then(response => response.text())
             .then(result => { console.log(result); this.tableData[index].metadata = result; })
             .catch(error => { alert("An error occurred while synchronizing data with the server, please check the network connection"); console.log('error', error) });
@@ -206,8 +206,12 @@
         }
 
       },
-      handleLogout() {
-        window.location.href = "./api/manage/logout";
+      async handleLogout() {
+        try {
+          await logoutAdmin();
+        } catch (error) {
+          this.$message.error(error.message);
+        }
       },
       handleCopy(index, key) {
         const row = this.tableData.find(item => item.name === key);
@@ -244,9 +248,9 @@
           this.nextCursor = null;
           const opts = { method: 'GET', redirect: 'follow', credentials: 'include' };
           const base = this.search
-            ? `./api/manage/list?limit=100&prefix=${encodeURIComponent(this.search)}`
-            : `./api/manage/list?limit=100`;
-          fetch(base, opts)
+            ? `/api/manage/list?limit=100&prefix=${encodeURIComponent(this.search)}`
+            : `/api/manage/list?limit=100`;
+          adminFetch(base, opts)
             .then(r => r.json())
             .then(result => {
               this.tableData = result.keys || [];
@@ -259,13 +263,13 @@
       loadMore() {
         const opts = { method: 'GET', redirect: 'follow', credentials: 'include' };
         const base = this.search
-          ? `./api/manage/list?limit=100&prefix=${encodeURIComponent(this.search)}`
-          : `./api/manage/list?limit=100`;
+          ? `/api/manage/list?limit=100&prefix=${encodeURIComponent(this.search)}`
+          : `/api/manage/list?limit=100`;
         const url = this.nextCursor
           ? `${base}&cursor=${encodeURIComponent(this.nextCursor)}`
           : base;
 
-        fetch(url, opts)
+        adminFetch(url, opts)
           .then(r => r.json())
           .then(result => {
             this.tableData = this.tableData.concat(result.keys || []);

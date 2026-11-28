@@ -65,6 +65,40 @@ function makePng(file, rgb) {
   return file;
 }
 
+async function checkBackgrounds(context) {
+  const page = await context.newPage();
+  const customUrl = new URL('/bg.svg?custom', BASE).href;
+  const fallbackUrl = new URL('/bg.svg?wallpaper', BASE).href;
+  let config = { backgroundImage: customUrl };
+  let wallpaperRequests = 0;
+
+  try {
+    await page.route('**/api/config', route => config
+      ? route.fulfill({ json: config })
+      : route.fulfill({ status: 503 }));
+    await page.route('**/api/bing/wallpaper', route => {
+      wallpaperRequests += 1;
+      return route.fulfill({ json: { data: [{ url: fallbackUrl }] } });
+    });
+
+    await page.goto(BASE, { waitUntil: 'networkidle' });
+    const backdrop = page.locator('#backdrop');
+    const figures = backdrop.locator('figure');
+    const rendered = await backdrop.evaluate(element => getComputedStyle(element).backgroundImage);
+    check('自定义背景优先于默认壁纸', rendered.includes(customUrl) && await figures.count() === 0 && wallpaperRequests === 0);
+
+    config = {};
+    await page.reload({ waitUntil: 'networkidle' });
+    check('未配置背景时加载默认壁纸', await figures.count() === 1 && wallpaperRequests === 1);
+
+    config = null;
+    await page.reload({ waitUntil: 'networkidle' });
+    check('配置请求失败时加载默认壁纸', await figures.count() === 1 && wallpaperRequests === 2);
+  } finally {
+    await page.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(
     process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {}
@@ -95,6 +129,7 @@ function makePng(file, rgb) {
     `title="${title}", siteName="${displayedName}"`);
 
   await page.screenshot({ path: path.join(OUT, 'shot-1-home.png'), fullPage: true });
+  await checkBackgrounds(context);
 
   // --- 2. file input exists and accepts multiple files
   const fileInput = page.locator('input[type=file]').first();
@@ -229,14 +264,41 @@ function makePng(file, rgb) {
   const adminLink = await page.locator('a[href*="admin"]').count();
   check('首页显示后台入口', adminLink > 0, `${adminLink} 个链接`);
 
+  for (const legacyPath of ['/index-nuxt.html', '/index-md.html']) {
+    const legacy = await context.newPage();
+    try {
+      await legacy.route('**/api/bing/wallpaper', route => route.fulfill({ json: { data: [] } }));
+      await legacy.goto(BASE + legacyPath, { waitUntil: 'domcontentloaded' });
+      await legacy.waitForFunction(() => window.$nuxt?.$route.name === 'index', undefined, { timeout: 10000 });
+      await legacy.locator('#upFiles').setInputFiles(f1);
+      await legacy.waitForFunction(() => document.getElementById('url-content')?.value.includes('/file/'), undefined, { timeout: 15000 });
+      const uploadedUrl = await legacy.locator('#url-content').inputValue();
+      const served = await legacy.request.get(uploadedUrl);
+      check('旧版页面可以上传并访问文件', served.ok(), legacyPath);
+    } catch (error) {
+      check('旧版页面可以上传并访问文件', false, legacyPath + ' — ' + error.message.split('\n')[0]);
+    } finally {
+      await legacy.close();
+    }
+  }
+
   // --- 8. dashboard loads and lists the uploads
-  const adminCtx = await browser.newContext({ httpCredentials: { username: 'admin', password: '123' } });
+  const adminCtx = await browser.newContext();
   const admin = await adminCtx.newPage();
   const adminErrors = [];
   admin.on('pageerror', e => adminErrors.push(e.message));
   const adminCdnFailures = [];
   admin.on('requestfailed', r => { if (!r.url().includes('localhost')) adminCdnFailures.push(r.url()); });
-  const adminResp = await admin.goto(BASE + '/admin', { waitUntil: 'networkidle' });
+  const adminUrl = new URL('/admin', BASE).href;
+  const adminResp = await admin.goto(adminUrl, { waitUntil: 'networkidle' });
+  const loginButton = admin.getByRole('button', { name: '登录', exact: true });
+  const usedLoginForm = await loginButton.isVisible();
+  if (usedLoginForm) {
+    await admin.getByLabel('账号').fill('admin');
+    await admin.getByLabel('密码').fill('123');
+    await Promise.all([admin.waitForURL(adminUrl), loginButton.click()]);
+  }
+
   await admin.waitForTimeout(2500);
   const adminText = await admin.textContent('body');
   const adminRows = await admin.locator('img[src*="/file/"], [class*=card], tr').count();
@@ -251,6 +313,20 @@ function makePng(file, rgb) {
       `HTTP ${adminResp && adminResp.status()}, 元素 ${adminRows} 个, JS错误: ${adminErrors.slice(0,2).join('|') || 'none'}`);
   }
   await admin.screenshot({ path: path.join(OUT, 'shot-5-admin.png'), fullPage: true });
+
+  if (usedLoginForm && adminRendered) {
+    const [logout] = await Promise.all([
+      admin.waitForResponse(response => new URL(response.url()).pathname === '/api/manage/logout'),
+      admin.getByRole('button', { name: '退出登录' }).click(),
+    ]);
+    await admin.waitForURL(new URL('/', BASE).href);
+
+    const cookies = await adminCtx.cookies(new URL('/api/manage/list', BASE).href);
+    await admin.goto(adminUrl, { waitUntil: 'commit' });
+    await admin.waitForURL(url => url.pathname === '/api/manage/login');
+    check('后台退出后需要重新登录',
+      logout.status() === 204 && !cookies.some(cookie => cookie.name === '__Secure-telegraph-admin') && await loginButton.isVisible());
+  }
 
   // --- 9. no console errors
   check('无 JS 脚本错误', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | ') || 'none');
