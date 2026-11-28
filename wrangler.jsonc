@@ -2,6 +2,7 @@
     "$schema": "./node_modules/wrangler/config-schema.json",
     "name": "telegraph-image",
     "main": "./src/worker.js",
+    "compatibility_date": "2026-11-28",
     "keep_vars": true,
     "assets": {
         "directory": "./public",
@@ -9,11 +10,9 @@
         "run_worker_first": ["/upload", "/upload/", "/api/*", "/file/*"]
     },
 
+    "kv_namespaces": [{ "binding": "img_url", "id": "92a7d357a6584eb097d6a89a9a173d17" }],
     "r2_buckets": [{ "binding": "img_r2", "bucket_name": "img-r2" }],
     "ai": { "binding": "AI" },
-    // img_url is the namespace name; set its existing namespace ID before deploying.
-    // Copy the existing Worker's production compatibility date and settings here.
-    // Without the production compatibility date, Wrangler stops before uploading.
     "env": {
         "local": {
             // These resources and credentials are exclusively for the local simulator.

@@ -26,7 +26,7 @@
 
 `wrangler.jsonc` 的 `keep_vars` 会保留控制台中的普通变量。现有加密密钥由 Cloudflare 继续管理。资源绑定和运行时设置由生产配置指定，发布前应与同一个 Worker 对齐，尤其是用于后台和原有短链接的 `img_url` KV 命名空间。
 
-生产环境的兼容日期目前留空。同步现有 Worker 的兼容日期、标志、绑定、域和路由、日志以及触发器后，即可使用已连接的 Git 分支发布。当前可运行 `npx wrangler deploy --dry-run --env local` 验证本地配置和打包。
+生产配置使用现有 Worker 的兼容日期 `2026-11-28`，并指向原来的 `img_url`、`img_r2` 和 `AI` 绑定。发布前可以运行 `npx wrangler deploy --dry-run` 验证生产配置和打包。
 
 本地命令行需要 Node.js 22.12 或更高版本。运行 `npm ci` 安装锁定的依赖。
 
