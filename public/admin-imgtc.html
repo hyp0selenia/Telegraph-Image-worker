@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./admin-imgtc.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-ui@2.15.3/lib/theme-chalk/index.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css">
-  <script src="https://js.sentry-cdn.com/219f636ac7bde5edab2c3e16885cb535.min.js" crossorigin="anonymous"></script>
+  <script async src="/api/telemetry.js" crossorigin="anonymous"></script>
 </head>
 <body>
   <div id="app">
@@ -103,7 +103,7 @@
                 <i :class="item.metadata.liked ? 'fa-solid fa-bookmark liked' : 'fa-regular fa-bookmark not-liked'"></i>
                 </span>
                 <el-checkbox v-model="item.selected" :ref="'checkbox-' + index"></el-checkbox>
-                <el-image :src="'/file/' + item.name" :preview-src-list="['/file/' + item.name]" fit="cover" lazy="true"></el-image>
+                <el-image :src="previewUrl(item.name)" :preview-src-list="[previewUrl(item.name)]" fit="cover" lazy="true"></el-image>
                 <div class="image-overlay">
                   <div class="overlay-buttons">
                     <el-button size="mini" type="info" @click.stop="handleEditName(item)">编辑</el-button>
@@ -132,7 +132,7 @@
             <template v-else-if="fileType === 'video'">
               <el-card class="video-card" :class="{ 'selected': item.selected }">
                 <div class="video-content">
-                  <video :src="'/file/' + item.name" controls style="width: 100%; height: 100%; object-fit: cover;"></video>
+                  <video :src="previewUrl(item.name)" controls style="width: 100%; height: 100%; object-fit: cover;"></video>
                   <div class="video-title">
                     <el-popover
                       trigger="click"
@@ -185,7 +185,7 @@
                   </div>
                   <audio
                     class="custom-audio-player"
-                    :src="'/file/' + item.name"
+                    :src="previewUrl(item.name)"
                     controls
                     preload="metadata">
                     当前浏览器不支持音频播放
@@ -376,6 +376,7 @@
       filterOption(newOption) { localStorage.setItem('filterOption', newOption); }
     },
     methods: {
+      previewUrl: adminPreviewUrl,
       refreshDashboard() {location.reload();},  // 刷新页面
       async handleLogout() {
         try {
@@ -498,7 +499,7 @@
             try {
               const src = await window.telegraphUpload.uploadFile(file);
               // 验证并添加到列表
-              const preview = await fetch(`${this.baseURL}${src}`, {
+              const preview = await fetch(adminPreviewUrl(src.slice('/file/'.length)), {
                 credentials: 'include'
               });
               if (preview.ok) {
@@ -651,7 +652,7 @@
         this.selectedFiles.forEach((file, index) => {
           setTimeout(() => {
             const link = document.createElement('a');
-            link.href = `/file/${file.name}`;
+            link.href = adminPreviewUrl(file.name);
             link.download = file.metadata.fileName || file.name;
             link.click();
           }, index * 800);
@@ -719,7 +720,7 @@
         const promises = this.tableData.map((item, index) => {
           const fileIndex = this.tableData.findIndex(item => item.name === this.selectedFiles[index].name);
           return new Promise((resolve) => {
-            fetch(`${this.baseURL}/file/${item.name}`, {
+            fetch(adminPreviewUrl(item.name), {
               method: 'HEAD',
               cache: 'no-cache'  // 避免缓存影响检测结果
             })

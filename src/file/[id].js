@@ -15,6 +15,7 @@ export async function onRequest(context) {
         request,
         env,
         params,
+        adminPreview = false,
     } = context;
 
     const url = new URL(request.url);
@@ -27,6 +28,10 @@ export async function onRequest(context) {
         });
     }
 
+    if (env.WhiteList_Mode === 'true' && !env.img_url) {
+        return new Response('Whitelist mode requires the img_url KV binding.', { status: 503 });
+    }
+
     const fileId = await resolveRequestedId(env, params.id);
     const storage = getServingProvider(fileId);
     const response = await storage.fetchFile(env, request, url, fileId);
@@ -34,9 +39,7 @@ export async function onRequest(context) {
     // If the response is OK, proceed with further checks
     if (!response.ok) return response;
 
-    // Allow the admin page to directly view the image
-    const isAdmin = request.headers.get('Referer')?.includes(`${url.origin}/admin`);
-    if (isAdmin) {
+    if (adminPreview) {
         return withFileHeaders(response, fileId);
     }
 

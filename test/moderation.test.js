@@ -193,7 +193,7 @@ describe('moderation providers', function () {
           if (calls.length === 1) {
             throw new Error('No such model');
           }
-          return { response: 'no' };
+          return { answer: 'no' };
         },
       };
 
@@ -211,7 +211,11 @@ describe('moderation providers', function () {
       assert.strictEqual(res.status, 200);
       assert.strictEqual(calls.length, 2);
       assert.strictEqual(calls[0].model, '@cf/meta/llama-3.2-11b-vision-instruct');
-      assert.strictEqual(calls[1].model, '@cf/llava-hf/llava-1.5-7b-hf');
+      assert.strictEqual(calls[1].model, '@cf/moondream/moondream3.1-9B-A2B');
+      assert.strictEqual(calls[1].input.task, 'query');
+      assert.strictEqual(calls[1].input.reasoning, false);
+      assert.ok(calls[1].input.question.includes('Answer with exactly one word'));
+      assert.strictEqual(calls[1].input.image, 'data:image/png;base64,aW1hZ2UtYm9keQ==');
       assert.strictEqual(img_url.snapshot('cat.png').metadata.Label, 'everyone');
     });
 

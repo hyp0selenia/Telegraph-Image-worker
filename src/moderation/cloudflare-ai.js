@@ -1,10 +1,10 @@
-import { resolveModerationModels } from './model-registry.js';
+import { MOONDREAM_MODEL, resolveModerationModels } from './model-registry.js';
 
 // Workers AI receives image bytes without requiring a public URL.
 // Skip oversized images without buffering the whole download.
 const MAX_MODERATED_BYTES = 5 * 1024 * 1024;
 const PROMPT = 'Does this image contain explicit sexual or pornographic content? Answer with exactly one word: yes or no.';
-const IMAGE_EXTENSION_PATTERN = /\.(?:png|jpe?g|gif|webp|bmp|avif|apng)$/i;
+const IMAGE_EXTENSION_PATTERN = /\.(png|jpe?g|gif|webp|bmp|avif|apng)$/i;
 
 export const cloudflareAiProvider = {
     key: 'cloudflare-ai',
@@ -15,21 +15,17 @@ export const cloudflareAiProvider = {
             return null;
         }
 
-        if (response.status !== 200 || !isModeratableImage(response, fileId)) {
-            return null;
-        }
+        if (response.status !== 200) return null;
+
+        const contentType = getImageContentType(response, fileId);
+        if (!contentType) return null;
 
         const image = await readImage(response);
         if (!image) return null;
 
         const models = await resolveModerationModels(env);
-        const result = await runWithFallback(env, models, {
-            image: [...image],
-            prompt: PROMPT,
-            max_tokens: 20,
-        });
-
-        const answer = String(result?.response ?? result?.description ?? '').trim().toLowerCase();
+        const result = await runWithFallback(env, models, image, contentType);
+        const answer = String(result?.response ?? result?.description ?? result?.answer ?? '').trim().toLowerCase();
         if (/^yes(?:[.!]?$|,\s)/.test(answer)) return 'adult';
         if (/^no[.!]?$/.test(answer)) return 'everyone';
         return null;
@@ -38,11 +34,19 @@ export const cloudflareAiProvider = {
 
 // Models are tried in order until one succeeds, so a model being retired by
 // Cloudflare degrades gracefully instead of silently breaking moderation.
-async function runWithFallback(env, models, input) {
+async function runWithFallback(env, models, image, contentType) {
+    let legacyInput;
     let lastError;
 
     for (const model of models) {
         try {
+            const input = model === MOONDREAM_MODEL ? {
+                task: 'query',
+                image: `data:${contentType};base64,${encodeBase64(image)}`,
+                question: PROMPT,
+                reasoning: false,
+                max_tokens: 20,
+            } : (legacyInput ??= { image: [...image], prompt: PROMPT, max_tokens: 20 });
             return await env.AI.run(model, input);
         } catch (error) {
             console.error(`Workers AI model ${model} failed: ${error.message}`);
@@ -51,6 +55,15 @@ async function runWithFallback(env, models, input) {
     }
 
     throw lastError;
+}
+
+function encodeBase64(bytes) {
+    const chunks = [];
+    const chunkSize = 3 * 8192; // Only the final chunk may need padding.
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        chunks.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize))));
+    }
+    return chunks.join('');
 }
 
 async function readImage(response) {
@@ -86,6 +99,14 @@ async function readImage(response) {
 }
 
 export function isModeratableImage(response, fileId) {
-    const contentType = response.headers.get('Content-Type') || '';
-    return contentType.toLowerCase().startsWith('image/') || IMAGE_EXTENSION_PATTERN.test(String(fileId));
+    return Boolean(getImageContentType(response, fileId));
+}
+
+function getImageContentType(response, fileId) {
+    const type = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if (type?.startsWith('image/')) return type;
+
+    const extension = IMAGE_EXTENSION_PATTERN.exec(fileId)?.[1].toLowerCase();
+    if (!extension) return null;
+    return extension === 'jpg' ? 'image/jpeg' : `image/${extension}`;
 }

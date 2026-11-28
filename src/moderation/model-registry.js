@@ -10,25 +10,25 @@
 //
 // The env.AI binding itself cannot enumerate models (it only has run()), which
 // is why discovery needs an API token. The token only needs "Workers AI: Read".
+export const MOONDREAM_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
 export const DEFAULT_MODELS = [
     '@cf/meta/llama-3.2-11b-vision-instruct',
-    // Deprecated upstream; kept as a last resort while Cloudflare still serves it.
-    '@cf/llava-hf/llava-1.5-7b-hf',
+    MOONDREAM_MODEL,
 ];
 
-// Image-to-Text is the one catalog task whose models share the
-// { image: [bytes], prompt } input schema this provider sends.
 const DISCOVERABLE_TASK = 'Image-to-Text';
 const CACHE_KEY = 'moderation:live-models';
 const CACHE_TTL_SECONDS = 6 * 60 * 60;
+const CATALOG_PAGE_SIZE = 100;
+const MAX_CATALOG_PAGES = 10;
 
 export async function resolveModerationModels(env) {
     if (env.MODERATION_AI_MODEL) {
         return [env.MODERATION_AI_MODEL];
     }
 
-    const live = await getLiveModels(env);
-    if (!live || live.length === 0) {
+    const live = (await getLiveModels(env))?.filter(model => typeof model?.name === 'string' && !isDeprecated(model));
+    if (!live?.length) {
         return DEFAULT_MODELS;
     }
 
@@ -38,7 +38,7 @@ export async function resolveModerationModels(env) {
         .filter(model => model.task === DISCOVERABLE_TASK && !DEFAULT_MODELS.includes(model.name))
         .map(model => model.name);
 
-    const chain = [...preferred, ...extras];
+    const chain = [...new Set([...preferred, ...extras])];
     return chain.length ? chain : DEFAULT_MODELS;
 }
 
@@ -47,44 +47,67 @@ async function getLiveModels(env) {
         return null;
     }
 
-    if (env.img_url) {
-        const record = await env.img_url.getWithMetadata(CACHE_KEY);
+    try {
+        const record = await env.img_url?.getWithMetadata(CACHE_KEY);
         if (record?.value) {
-            try {
-                return JSON.parse(record.value);
-            } catch {
-                // fall through to a fresh fetch
-            }
+            const models = JSON.parse(record.value);
+            if (Array.isArray(models)) return models;
         }
+    } catch (error) {
+        console.error(`Could not read the Workers AI model cache: ${error.message}`);
     }
 
+    let models;
     try {
-        const url = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/models/search?per_page=100`;
-        const response = await fetch(url, {
-            headers: { Authorization: `Bearer ${env.CF_API_TOKEN}` },
-        });
-
-        if (!response.ok) {
-            console.error(`Model discovery request failed: ${response.status}`);
-            return null;
-        }
-
-        const data = await response.json();
-        const models = (Array.isArray(data.result) ? data.result : [])
-            .filter(entry => entry?.name && !isDeprecated(entry))
-            .map(entry => ({ name: entry.name, task: entry.task?.name || '' }));
-
-        if (models.length && env.img_url) {
-            await env.img_url.put(CACHE_KEY, JSON.stringify(models), {
-                expirationTtl: CACHE_TTL_SECONDS,
-            });
-        }
-
-        return models.length ? models : null;
+        models = await fetchCatalog(env);
     } catch (error) {
         console.error(`Model discovery failed: ${error.message}`);
         return null;
     }
+
+    if (models.length && env.img_url) {
+        try {
+            await env.img_url.put(CACHE_KEY, JSON.stringify(models), {
+                expirationTtl: CACHE_TTL_SECONDS,
+            });
+        } catch (error) {
+            console.error(`Could not cache the Workers AI model catalog: ${error.message}`);
+        }
+    }
+
+    return models;
+}
+
+async function fetchCatalog(env) {
+    const url = new URL(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CF_ACCOUNT_ID)}/ai/models/search`);
+    url.searchParams.set('per_page', CATALOG_PAGE_SIZE);
+    const headers = { Authorization: `Bearer ${env.CF_API_TOKEN}` };
+    const models = new Map();
+
+    for (let page = 1; page <= MAX_CATALOG_PAGES; page += 1) {
+        url.searchParams.set('page', page);
+        const response = await fetch(url.toString(), { headers });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const data = await response.json();
+        if (data.success !== true || !Array.isArray(data.result)) {
+            throw new Error('Cloudflare returned an invalid model catalog');
+        }
+        for (const entry of data.result) {
+            if (typeof entry?.name !== 'string' || !entry.name || isDeprecated(entry)) continue;
+            models.set(entry.name, {
+                name: entry.name,
+                task: entry.task?.name || '',
+                planned_deprecation_date: deprecationDate(entry),
+            });
+        }
+
+        const totalPages = data.result_info?.total_pages;
+        const hasMore = Number.isInteger(totalPages) ? page < totalPages : data.result.length >= CATALOG_PAGE_SIZE;
+        if (!hasMore) break;
+    }
+
+    return [...models.values()];
 }
 
 function isDeprecated(entry) {

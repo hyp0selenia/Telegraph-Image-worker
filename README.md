@@ -51,18 +51,31 @@ npx wrangler deploy --env=""
 
 在 Worker 的「设置 → 变量和机密」配置下列变量。密码、Bot 令牌和 API 令牌应保存为机密。
 
-| 变量 | 用途 |
-| --- | --- |
-| `BASIC_USER`、`BASIC_PASS` | 后台管理员账号和密码。使用后台时成对配置。若已绑定 KV 且未设置 `BASIC_USER`，后台会开放访问。 |
-| `UPLOAD_BASIC_USER`、`UPLOAD_BASIC_PASS` | 上传专用账号和密码。两项均留空时开放上传，两项齐全时启用上传验证。启用后也可使用后台账号认证。 |
-| `ENABLE_SHORT_URLS`、`SHORT_URL_LENGTH` | 绑定 KV 后，设 `ENABLE_SHORT_URLS=true` 即可生成短链接。长度默认 6，可设为 4–16。关闭生成后，已有短链接仍可访问。 |
-| `ALLOWED_REFERERS` | 用逗号分隔允许引用文件的主机名，支持 `*.example.com`。同源请求和无 Referer 的直接访问仍可读取文件。 |
-| `WhiteList_Mode` | 绑定 KV 后，设为 `true` 可仅公开白名单中的文件。 |
-| `MODERATION_PROVIDER` | `cloudflare-ai` 启用图像审查，`none` 关闭。留空且存在 `AI` 绑定时自动选择 Workers AI。 |
-| `MODERATION_AI_MODEL` | 可选。指定 Workers AI 视觉模型。留空时使用内置候选模型。 |
-| `CF_ACCOUNT_ID`、`CF_API_TOKEN` | 可选。用于实时发现审查模型，令牌需有 Workers AI 读取权限。 |
-| `SITE_NAME`、`SITE_TITLE`、`SITE_BACKGROUND` | 新版首页的站点名称、浏览器标签页标题和背景图 URL。背景支持站内路径或完整 URL。 |
-| `HIDE_ADMIN_ENTRY` | 设为 `true` 可隐藏新版首页的后台入口。 |
+#### 可选环境变量
+
+| 环境变量 | 示例值 | 说明 |
+| --- | --- | --- |
+| `BASIC_USER` | `admin` | 后台登录用户名。已绑定 KV 时，留空会开放后台。 |
+| `BASIC_PASS` | `admin-password` | 后台登录密码，与 `BASIC_USER` 配对设置。 |
+| `UPLOAD_BASIC_USER` | `uploader` | 上传专用账号。上传账号和密码均留空时为公开上传。 |
+| `UPLOAD_BASIC_PASS` | `strong-password` | 上传专用密码，与 `UPLOAD_BASIC_USER` 配对设置。启用上传验证后，管理员账号也可认证上传。 |
+| `ENABLE_SHORT_URLS` | `true` | 绑定 `img_url` 后开启，上传返回形如 `/file/AbC123` 的短链接。原有长链接依然有效。关闭生成后，历史短链接仍可访问。 |
+| `SHORT_URL_LENGTH` | `6` | 新生成的短链接 ID 长度，支持 4–16，默认 6。 |
+| `MODERATION_PROVIDER` | `cloudflare-ai` | 使用 Workers AI 审查图片，设为 `none` 可关闭。留空时，有 `AI` 绑定即自动选择 Workers AI。审查结果存入 `img_url`。 |
+| `MODERATION_AI_MODEL` | `@cf/meta/llama-3.2-11b-vision-instruct` | 固定使用指定模型。留空时按候选模型顺序尝试，遇到模型不可用时使用下一个。 |
+| `CF_ACCOUNT_ID` / `CF_API_TOKEN` | `abc123` / `token` | 两项齐全且未固定模型时启用实时模型发现。审查链优先采用目录中仍在役的内置模型，并自动加入新发现的图像转文本模型。目录在 KV 缓存 6 小时，读取失败时使用内置候选模型。Token 仅需 Workers AI 读取权限。 |
+| `ALLOWED_REFERERS` | `myblog.com,*.example.com` | 防盗链的主机名白名单，以逗号分隔。留空时不限来源，同源和无 Referer 的请求始终通过此检查。 |
+| `STORAGE_PROVIDER` | `telegram` 或 `r2` | 新上传的存储后端，默认 Telegram。R2 需要 `img_r2`。历史文件按原后端读取。 |
+| `SITE_NAME` | `My Images` | 新版首页顶部的站点名称，通过 `GET /api/config` 下发。 |
+| `SITE_TITLE` | `My Images \| Home` | 新版首页的浏览器标签页标题。 |
+| `SITE_BACKGROUND` | `https://example.com/bg.jpg` | 新版首页背景的站内路径或完整 URL。 |
+| `HIDE_ADMIN_ENTRY` | `true` | 隐藏新版首页的后台入口。后台仍可按原权限访问。 |
+| `WhiteList_Mode` | `true` | 绑定 `img_url` 后启用白名单模式。公开链接只展示白名单中的文件，管理员仍可在后台预览其他文件。 |
+| `disable_telemetry` | `true` | 退出本项目页面的远端 Sentry 遥测。为兼容原版，任意非空值均可关闭，留空时沿用原来的加载行为。 |
+
+Workers AI 的实时目录需要账号 ID 与令牌。固定示例中的 Llama 模型时，按官方说明为账号完成 Meta 模型许可确认。 [模型目录 API](https://developers.cloudflare.com/api/resources/ai/subresources/models/methods/list/) [Llama 模型许可](https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/)
+
+项目页面遥测与 Wrangler CLI 的用量统计分别配置。若需要为构建或本地命令关闭 CLI 用量统计，可使用 `WRANGLER_SEND_METRICS=false`。 [Wrangler 遥测配置](https://developers.cloudflare.com/workers/wrangler/commands/general/#telemetry)
 
 Workers AI 在未取得审查结果的图片被访问时尝试审查，处理上限为 5 MiB。通过后台删除文件记录时，会同时移除相应的短链接映射。原文件仍由 Telegram 或 R2 管理。
 

@@ -13,11 +13,14 @@ import { isEmptyBinding } from './http.js';
 export function getSetupStatus(env) {
   const storage = storageStatus(env);
   const checks = {
-    storage,
     dashboard: env.img_url ? 'ok' : 'unbound',
     moderation: moderationStatus(env),
     uploadAuthMissing: missingCredential(env, 'UPLOAD_BASIC_USER', 'UPLOAD_BASIC_PASS'),
     adminAuthMissing: missingCredential(env, 'BASIC_USER', 'BASIC_PASS'),
+    catalogAuthMissing: getModerationMode(env) === 'cloudflare-ai' && isEmptyBinding(env.MODERATION_AI_MODEL)
+      ? missingCredential(env, 'CF_ACCOUNT_ID', 'CF_API_TOKEN')
+      : null,
+    whitelistMissingKV: env.WhiteList_Mode === 'true' && !env.img_url,
   };
 
   return {
@@ -111,6 +114,20 @@ function problemsFor(storage, checks) {
     problems.push({
       severity: 'warning',
       message: `后台鉴权配置不完整：缺少 ${checks.adminAuthMissing}。请在 Worker 的「设置 → 变量和机密」中补齐后台账号和密码。`,
+    });
+  }
+
+  if (checks.whitelistMissingKV) {
+    problems.push({
+      severity: 'warning',
+      message: '文件读取已暂停：WhiteList_Mode=true 需要 img_url KV 绑定。请在 wrangler.jsonc 的 kv_namespaces 中配置。',
+    });
+  }
+
+  if (checks.catalogAuthMissing) {
+    problems.push({
+      severity: 'warning',
+      message: `实时模型发现未启用：缺少 ${checks.catalogAuthMissing}。请在 Worker 的「设置 → 变量和机密」中补齐，或留空两项以使用内置模型。`,
     });
   }
 

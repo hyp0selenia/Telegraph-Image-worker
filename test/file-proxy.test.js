@@ -340,18 +340,17 @@ describe('file proxy function', function () {
     assert.strictEqual(fetchMock.calls.length, 2);
   });
 
-  it('skips KV writes for admin referers', async function () {
+  it('skips KV writes for the authenticated admin preview', async function () {
     const onRequest = await getOnRequest();
     const img_url = createMockKV();
-    const headers = new Headers({ Referer: 'https://example.com/admin.html' });
-
     fetchMock = installFetchMock(async () => new Response('image-body', { status: 200 }));
 
-    const res = await onRequest(makeContext({
-      request: new Request('https://example.com/file/cat.png', { headers }),
-      env: { img_url },
+    const res = await onRequest({
+      request: new Request('https://example.com/api/manage/preview/cat.png'),
+      env: { img_url, WhiteList_Mode: 'true' },
       params: { id: 'cat.png' },
-    }));
+      adminPreview: true,
+    });
 
     assert.strictEqual(res.status, 200);
     assert.strictEqual(await res.text(), 'image-body');

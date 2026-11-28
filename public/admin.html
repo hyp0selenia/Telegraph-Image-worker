@@ -20,7 +20,7 @@
       margin: 0;
     }
   </style>
-  <script src="https://js.sentry-cdn.com/219f636ac7bde5edab2c3e16885cb535.min.js" crossorigin="anonymous"></script>
+  <script async src="/api/telemetry.js" crossorigin="anonymous"></script>
 </head>
 
 <body>
@@ -80,10 +80,10 @@
             <el-table-column label="preview" prop="preview" align="center">
               <template slot-scope="scope">
                 <video v-if="scope.row.name.indexOf('.mp4')>0" style="width: 100%; height: 180px;" controls>
-                  <source :src="'/file/'+scope.row.name" type="video/mp4">
+                  <source :src="previewUrl(scope.row.name)" type="video/mp4">
                 </video>
-                <el-image v-else style="width: 100%; height: 100%;" :src="'/file/'+scope.row.name" :zoom-rate="1.2"
-                  :preview-src-list="['/file/'+scope.row.name]" fit="cover" lazy />
+                <el-image v-else style="width: 100%; height: 100%;" :src="previewUrl(scope.row.name)" :zoom-rate="1.2"
+                  :preview-src-list="[previewUrl(scope.row.name)]" fit="cover" lazy />
 
               </template>
             </el-table-column>
@@ -143,6 +143,7 @@
       searchTimer: null
     },
     methods: {
+      previewUrl: adminPreviewUrl,
       handleBlock(index, key) {
         console.log(key);
         if (confirm("确认加入黑名单吗?")) {

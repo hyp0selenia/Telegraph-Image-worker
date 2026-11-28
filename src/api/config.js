@@ -12,7 +12,7 @@ export async function onRequestGet(context) {
         siteName: env.SITE_NAME || 'Telegraph-Image',
         siteTitle: env.SITE_TITLE || env.SITE_NAME || 'Telegraph-Image | 免费图床',
         backgroundImage: env.SITE_BACKGROUND || '',
-        enableShortUrls: isShortUrlsEnabled(env),
+        enableShortUrls: Boolean(env.img_url) && isShortUrlsEnabled(env),
         uploadRequiresAuth: !isEmptyBinding(env.UPLOAD_BASIC_USER) && !isEmptyBinding(env.UPLOAD_BASIC_PASS),
         showAdminEntry: env.HIDE_ADMIN_ENTRY !== 'true',
         // Deployment self-check so a misconfigured site says so instead of

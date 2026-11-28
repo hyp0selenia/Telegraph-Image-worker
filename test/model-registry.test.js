@@ -2,6 +2,7 @@ const assert = require('assert');
 const { createMockKV, installFetchMock, makeContext, muteConsole } = require('./helpers');
 
 const LLAMA_VISION = '@cf/meta/llama-3.2-11b-vision-instruct';
+const MOONDREAM = '@cf/moondream/moondream3.1-9B-A2B';
 const LLAVA = '@cf/llava-hf/llava-1.5-7b-hf';
 
 function catalogResponse(result) {
@@ -43,7 +44,7 @@ describe('moderation model registry', function () {
     const { resolveModerationModels } = await import('../src/moderation/model-registry.js');
 
     fetchMock = installFetchMock(async (input, init) => {
-      assert.strictEqual(String(input), 'https://api.cloudflare.com/client/v4/accounts/acc/ai/models/search?per_page=100');
+      assert.strictEqual(String(input), 'https://api.cloudflare.com/client/v4/accounts/acc/ai/models/search?per_page=100&page=1');
       assert.strictEqual(init.headers.Authorization, 'Bearer token');
       return catalogResponse([
         { name: LLAMA_VISION, task: { name: 'Text Generation' } },
@@ -57,6 +58,32 @@ describe('moderation model registry', function () {
     // llava is not in the live catalog, so it drops out; the text-only model is
     // never added; the live Image-to-Text model extends the chain.
     assert.deepStrictEqual(models, [LLAMA_VISION, '@cf/moondream/moondream3.1']);
+  });
+
+  it('finds later-page vision models and caches the full catalog for six hours', async function () {
+    const { resolveModerationModels } = await import('../src/moderation/model-registry.js');
+    const extraVision = '@cf/example/future-vision';
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+      name: '@cf/example/text-' + index,
+      task: { name: 'Text Generation' },
+    }));
+    let expirationTtl;
+    const img_url = {
+      async getWithMetadata() { return null; },
+      async put(_key, _value, options) { ({ expirationTtl } = options); },
+    };
+
+    fetchMock = installFetchMock(async input => new URL(input).searchParams.get('page') === '1'
+      ? catalogResponse(firstPage)
+      : catalogResponse([
+        { name: MOONDREAM, task: { name: 'Image-to-Text' } },
+        { name: extraVision, task: { name: 'Image-to-Text' } },
+      ]));
+
+    const models = await resolveModerationModels({ CF_ACCOUNT_ID: 'acc', CF_API_TOKEN: 'token', img_url });
+    assert.deepStrictEqual(models, [MOONDREAM, extraVision]);
+    assert.strictEqual(fetchMock.calls.length, 2);
+    assert.strictEqual(expirationTtl, 21600);
   });
 
   it('excludes catalog entries whose deprecation date has passed', async function () {

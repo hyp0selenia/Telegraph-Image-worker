@@ -34,6 +34,7 @@ describe('/api/config endpoint', function () {
         SITE_TITLE: 'My Images | Home',
         SITE_BACKGROUND: 'https://example.com/bg.jpg',
         ENABLE_SHORT_URLS: 'true',
+        img_url: {},
         UPLOAD_BASIC_USER: 'user',
         UPLOAD_BASIC_PASS: 'pass',
         HIDE_ADMIN_ENTRY: 'true',
@@ -53,6 +54,12 @@ describe('/api/config endpoint', function () {
     assert.ok(setup, 'setup status is always present');
     assert.ok(Array.isArray(problems));
     assert.strictEqual(typeof ready, 'boolean');
+  });
+
+  it('reports short URLs disabled when the flag is set without KV', async function () {
+    const { onRequestGet } = await import('../src/api/config.js');
+    const res = await onRequestGet(makeContext({ env: { ENABLE_SHORT_URLS: 'true' } }));
+    assert.strictEqual((await res.json()).enableShortUrls, false);
   });
 
   it('reports a ready deployment with no problems', async function () {

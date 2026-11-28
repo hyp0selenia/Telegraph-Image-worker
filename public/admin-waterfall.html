@@ -79,7 +79,7 @@
       for (const file of data.keys || []) {
         if (file.name.includes('.mp4')) continue;
         const image = document.createElement('img');
-        image.src = '/file/' + encodeURIComponent(file.name);
+        image.src = adminPreviewUrl(file.name);
         image.dataset.original = image.src;
         image.onclick = () => showBigImg(image);
         container.appendChild(image);

@@ -1,4 +1,5 @@
 import { onRequestGet as getConfig } from './api/config.js';
+import { onRequestGet as getTelemetryScript } from './api/telemetry.js';
 import { onRequest as getWallpaper } from './api/bing/wallpaper/index.js';
 import { onRequest as blockFile } from './api/manage/block/[id].js';
 import { getAdminSession, onRequest as checkLogin } from './api/manage/check.js';
@@ -44,11 +45,18 @@ export default {
                 return request.method === 'GET' ? await getConfig(input) : methodNotAllowed('GET');
             }
 
+            if (pathname === '/api/telemetry.js') {
+                return request.method === 'GET' ? getTelemetryScript(input) : methodNotAllowed('GET');
+            }
+
             if (pathname === '/api/bing/wallpaper') {
                 return await getWallpaper();
             }
 
             const manageMatch = pathname.match(/^\/api\/manage\/([^/]+)\/([^/]+)$/);
+            if (manageMatch?.[1] === 'preview') {
+                return await previewFile(input, manageMatch[2]);
+            }
             const manageHandler = manageMatch ? manageFileRoutes.get(manageMatch[1]) : manageRoutes.get(pathname);
             if (manageHandler) {
                 if (manageHandler === logout) return await logout(input);
@@ -92,6 +100,25 @@ export default {
         }
     },
 };
+
+async function previewFile({ request, env }, encodedId) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') return methodNotAllowed('GET, HEAD');
+
+    const authenticate = request.headers.has('Authorization') ? authenticateManageRequest : authenticateAdminSession;
+    const authResponse = await authenticate(request, env);
+    if (authResponse) return authResponse;
+
+    // Preserve media range reads without passing admin credentials upstream.
+    const headers = new Headers();
+    for (const name of ['Range', 'If-Range']) {
+        if (request.headers.has(name)) headers.set(name, request.headers.get(name));
+    }
+    const previewRequest = new Request(request.url, { method: request.method, headers });
+    const response = await callWithId(serveFile, { request: previewRequest, env, adminPreview: true }, encodedId);
+    const responseHeaders = new Headers(response.headers);
+    responseHeaders.set('Cache-Control', 'private, no-store');
+    return new Response(response.body, { status: response.status, headers: responseHeaders });
+}
 
 function callWithId(handler, input, encodedId) {
     let id;

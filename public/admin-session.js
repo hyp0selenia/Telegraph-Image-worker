@@ -13,6 +13,10 @@ function adminFetch(path, options = {}) {
   return fetch(url, { ...options, headers, credentials: 'same-origin', cache: 'no-store' });
 }
 
+function adminPreviewUrl(id) {
+  return '/api/manage/preview/' + encodeURIComponent(id);
+}
+
 async function logoutAdmin() {
   const response = await adminFetch('/api/manage/logout', { method: 'POST' });
   if (!response.ok) {
