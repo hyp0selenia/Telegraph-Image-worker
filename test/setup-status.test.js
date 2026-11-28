@@ -2,7 +2,7 @@ const assert = require('assert');
 
 describe('deployment setup status', function () {
   async function getModule() {
-    return await import('../functions/utils/setup-status.js');
+    return await import('../src/utils/setup-status.js');
   }
 
   it('reports ready when Telegram storage is fully configured', async function () {

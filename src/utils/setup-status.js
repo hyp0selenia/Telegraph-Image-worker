@@ -78,14 +78,14 @@ function problemsFor(storage, checks) {
   if (storage.state === 'missing-config') {
     problems.push({
       severity: 'error',
-      message: `上传不可用：缺少环境变量 ${storage.missing.join('、')}。请在 Cloudflare Pages 项目的「设置 → 环境变量」中添加，然后重新部署。`,
+      message: `上传不可用：缺少环境变量 ${storage.missing.join('、')}。请在 Cloudflare Worker 的「设置 → 变量和机密」中添加，然后重新部署。`,
     });
   }
 
   if (storage.state === 'missing-binding') {
     problems.push({
       severity: 'error',
-      message: '上传不可用：STORAGE_PROVIDER=r2 但没有绑定名为 img_r2 的 R2 存储桶。请在「设置 → 函数 → R2 存储桶绑定」中添加，然后重新部署。',
+      message: '上传不可用：STORAGE_PROVIDER=r2 但没有绑定名为 img_r2 的 R2 存储桶。请在 wrangler.jsonc 的 r2_buckets 中添加，然后重新部署。',
     });
   }
 
@@ -99,7 +99,7 @@ function problemsFor(storage, checks) {
   if (checks.dashboard === 'unbound') {
     problems.push({
       severity: 'info',
-      message: '后台图片管理未启用：需要绑定名为 img_url 的 KV 命名空间（「设置 → 函数 → KV 命名空间绑定」）。短链接功能也依赖该绑定。',
+      message: '后台图片管理未启用：需要绑定名为 img_url 的 KV 命名空间（在 wrangler.jsonc 的 kv_namespaces 中配置）。短链接功能也依赖该绑定。',
     });
   }
 

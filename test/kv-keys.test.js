@@ -2,7 +2,7 @@ const assert = require('assert');
 
 describe('internal KV key detection', function () {
   async function getModule() {
-    return await import('../functions/utils/kv-keys.js');
+    return await import('../src/utils/kv-keys.js');
   }
 
   it('treats namespaced keys as internal', async function () {

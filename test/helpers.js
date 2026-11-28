@@ -78,9 +78,6 @@ function makeContext(overrides = {}) {
     request: overrides.request || new Request('https://example.com/'),
     env: overrides.env || {},
     params: overrides.params || {},
-    data: overrides.data || {},
-    waitUntil: overrides.waitUntil || (() => {}),
-    next: overrides.next || (async () => new Response('next')),
   };
 }
 

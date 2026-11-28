@@ -1,5 +1,8 @@
-node_modules/.bin/*
-node_modules/.mf/*
+node_modules/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
 .wrangler/*
 data/*
 data-broken/*

@@ -39,35 +39,35 @@ describe('moderation providers', function () {
 
   describe('provider selection', function () {
     it('selects none when nothing is configured', async function () {
-      const { getModerationProvider } = await import('../functions/moderation/index.js');
+      const { getModerationProvider } = await import('../src/moderation/index.js');
       assert.strictEqual(getModerationProvider({}).key, 'none');
     });
 
     it('auto-selects moderatecontent when an API key is present', async function () {
-      const { getModerationProvider } = await import('../functions/moderation/index.js');
+      const { getModerationProvider } = await import('../src/moderation/index.js');
       assert.strictEqual(getModerationProvider({ ModerateContentApiKey: 'key' }).key, 'moderatecontent');
     });
 
     it('auto-selects cloudflare-ai when an AI binding is present', async function () {
-      const { getModerationProvider } = await import('../functions/moderation/index.js');
+      const { getModerationProvider } = await import('../src/moderation/index.js');
       assert.strictEqual(getModerationProvider({ AI: {} }).key, 'cloudflare-ai');
     });
 
     it('lets MODERATION_PROVIDER override auto-detection', async function () {
-      const { getModerationProvider } = await import('../functions/moderation/index.js');
+      const { getModerationProvider } = await import('../src/moderation/index.js');
       const env = { ModerateContentApiKey: 'key', AI: {}, MODERATION_PROVIDER: 'none' };
       assert.strictEqual(getModerationProvider(env).key, 'none');
     });
 
     it('falls back to none on an unknown MODERATION_PROVIDER', async function () {
-      const { getModerationProvider } = await import('../functions/moderation/index.js');
+      const { getModerationProvider } = await import('../src/moderation/index.js');
       assert.strictEqual(getModerationProvider({ MODERATION_PROVIDER: 'acme' }).key, 'none');
     });
   });
 
   describe('cloudflare-ai provider via the file proxy', function () {
     it('labels clean images as everyone and serves them', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
       const AI = createMockAI('no');
 
@@ -90,7 +90,7 @@ describe('moderation providers', function () {
     });
 
     it('labels flagged images as adult and redirects to the block page', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
       const AI = createMockAI('Yes, this image contains explicit content.');
 
@@ -111,7 +111,7 @@ describe('moderation providers', function () {
     });
 
     it('uses the current llama vision model by default', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
       const AI = createMockAI('no');
 
@@ -130,7 +130,7 @@ describe('moderation providers', function () {
     });
 
     it('falls back to the next model when the preferred one is unavailable', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
       const calls = [];
       const AI = {
@@ -163,7 +163,7 @@ describe('moderation providers', function () {
     });
 
     it('honors a custom MODERATION_AI_MODEL', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
       const AI = createMockAI('no');
 
@@ -182,7 +182,7 @@ describe('moderation providers', function () {
     });
 
     it('skips non-image files', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'notes.txt': { ...baseMetadata, fileName: 'notes.txt' } });
       const AI = createMockAI('no');
 
@@ -203,7 +203,7 @@ describe('moderation providers', function () {
     });
 
     it('fails open when the AI call throws', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
       const AI = {
         async run() {
@@ -229,7 +229,7 @@ describe('moderation providers', function () {
 
   describe('shared moderation behavior', function () {
     it('does not re-moderate files that already carry a verdict', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': { ...baseMetadata, Label: 'everyone' } });
       const AI = createMockAI('no');
 
@@ -250,7 +250,7 @@ describe('moderation providers', function () {
     });
 
     it('MODERATION_PROVIDER=none disables moderation even with a legacy key set', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_url = createMockKV({ 'cat.png': baseMetadata });
 
       fetchMock = installFetchMock(async () => new Response('image-body', {

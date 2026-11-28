@@ -27,7 +27,7 @@ describe('referer allowlist (anti-hotlinking)', function () {
   });
 
   async function requestFile(env, referer) {
-    const { onRequest } = await import('../functions/file/[id].js');
+    const { onRequest } = await import('../src/file/[id].js');
     const headers = new Headers();
     if (referer) headers.set('Referer', referer);
 

@@ -3,7 +3,7 @@ const { createMockKV } = require('./helpers');
 
 describe('short link utils', function () {
   async function getModule() {
-    return await import('../functions/utils/shortlink.js');
+    return await import('../src/utils/shortlink.js');
   }
 
   it('uses the default length and clamps SHORT_URL_LENGTH into 4-16', async function () {

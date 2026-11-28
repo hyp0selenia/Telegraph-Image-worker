@@ -22,7 +22,7 @@ describe('manage API functions', function () {
   });
 
   it('marks a record as blocked while preserving other metadata', async function () {
-    const { onRequest } = await import('../functions/api/manage/block/[id].js');
+    const { onRequest } = await import('../src/api/manage/block/[id].js');
     const img_url = createMockKV({ 'cat.png': baseMetadata });
 
     const res = await onRequest(makeContext({
@@ -38,7 +38,7 @@ describe('manage API functions', function () {
   });
 
   it('marks a record as whitelisted while preserving other metadata', async function () {
-    const { onRequest } = await import('../functions/api/manage/white/[id].js');
+    const { onRequest } = await import('../src/api/manage/white/[id].js');
     const img_url = createMockKV({ 'cat.png': baseMetadata });
 
     const res = await onRequest(makeContext({
@@ -54,7 +54,7 @@ describe('manage API functions', function () {
   });
 
   it('deletes a KV record and returns the deleted id', async function () {
-    const { onRequest } = await import('../functions/api/manage/delete/[id].js');
+    const { onRequest } = await import('../src/api/manage/delete/[id].js');
     const img_url = createMockKV({ 'cat.png': baseMetadata });
 
     const res = await onRequest(makeContext({
@@ -69,7 +69,7 @@ describe('manage API functions', function () {
   });
 
   it('removes the short link mapping when deleting a record', async function () {
-    const { onRequest } = await import('../functions/api/manage/delete/[id].js');
+    const { onRequest } = await import('../src/api/manage/delete/[id].js');
     const img_url = createMockKV({
       'cat.png': { ...baseMetadata, shortId: 'AbC123' },
       'short:AbC123': { value: 'cat.png', metadata: { target: 'cat.png' } },
@@ -86,7 +86,7 @@ describe('manage API functions', function () {
   });
 
   it('hides internal bookkeeping keys from list results', async function () {
-    const { onRequest } = await import('../functions/api/manage/list.js');
+    const { onRequest } = await import('../src/api/manage/list.js');
     const img_url = createMockKV({
       'cat.png': baseMetadata,
       'r2-1234abcd.png': baseMetadata,
@@ -105,7 +105,7 @@ describe('manage API functions', function () {
   });
 
   it('toggles the liked flag on an existing record', async function () {
-    const { onRequest } = await import('../functions/api/manage/toggleLike/[id].js');
+    const { onRequest } = await import('../src/api/manage/toggleLike/[id].js');
     const img_url = createMockKV({ 'cat.png': baseMetadata });
 
     const res = await onRequest(makeContext({
@@ -122,7 +122,7 @@ describe('manage API functions', function () {
   });
 
   it('updates the display filename from the newName query parameter', async function () {
-    const { onRequest } = await import('../functions/api/manage/editName/[id].js');
+    const { onRequest } = await import('../src/api/manage/editName/[id].js');
     const img_url = createMockKV({ 'cat.png': baseMetadata });
 
     const res = await onRequest(makeContext({
@@ -140,7 +140,7 @@ describe('manage API functions', function () {
   });
 
   it('returns 404 when toggling liked on a missing record', async function () {
-    const { onRequest } = await import('../functions/api/manage/toggleLike/[id].js');
+    const { onRequest } = await import('../src/api/manage/toggleLike/[id].js');
     const img_url = createMockKV();
 
     const res = await onRequest(makeContext({
@@ -153,7 +153,7 @@ describe('manage API functions', function () {
   });
 
   it('reports whether dashboard basic auth is configured', async function () {
-    const { onRequest } = await import('../functions/api/manage/check.js');
+    const { onRequest } = await import('../src/api/manage/check.js');
 
     const disabled = await onRequest(makeContext({ env: {} }));
     assert.strictEqual(disabled.status, 200);
@@ -165,61 +165,49 @@ describe('manage API functions', function () {
   });
 });
 
-describe('manage API authentication middleware', function () {
-  let restoreConsole;
-
-  beforeEach(function () {
-    restoreConsole = muteConsole();
-  });
-
-  afterEach(function () {
-    restoreConsole();
-  });
-
-  async function getAuthentication() {
-    const mod = await import('../functions/api/manage/_middleware.js');
-    return mod.onRequest[1];
+describe('Worker manage API authentication', function () {
+  async function requestManage(path, env, headers) {
+    const { default: worker } = await import('../src/worker.js');
+    return worker.fetch(new Request('https://example.com/api/manage/' + path, { headers }), env);
   }
 
-  it('blocks dashboard requests when basic auth is configured and absent', async function () {
-    const authentication = await getAuthentication();
-    const img_url = createMockKV();
-
-    const res = await authentication(makeContext({
-      env: { img_url, BASIC_USER: 'admin', BASIC_PASS: 'secret' },
-      request: new Request('https://example.com/api/manage/list'),
-    }));
+  it('challenges dashboard requests when configured credentials are absent', async function () {
+    const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    const res = await requestManage('list', env);
 
     assert.strictEqual(res.status, 401);
     assert.strictEqual(res.headers.get('WWW-Authenticate'), 'Basic realm="my scope", charset="UTF-8"');
+    assert.strictEqual(env.img_url.operations.list.length, 0);
   });
 
-  it('allows dashboard requests with valid basic auth credentials', async function () {
-    const authentication = await getAuthentication();
-    const img_url = createMockKV();
-    const headers = new Headers({
-      Authorization: `Basic ${btoa('admin:secret')}`,
-    });
-
-    const res = await authentication(makeContext({
-      env: { img_url, BASIC_USER: 'admin', BASIC_PASS: 'secret' },
-      request: new Request('https://example.com/api/manage/list', { headers }),
-      next: async () => new Response('ok'),
-    }));
+  it('routes a dashboard request with valid credentials', async function () {
+    const env = { img_url: createMockKV(), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+    const headers = { Authorization: 'Basic ' + btoa('admin:secret') };
+    const res = await requestManage('list', env, headers);
 
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(await res.text(), 'ok');
+    assert.deepStrictEqual((await res.json()).keys, []);
+    assert.strictEqual(env.img_url.operations.list.length, 1);
   });
 
   it('returns the dashboard disabled message when KV is not bound', async function () {
-    const authentication = await getAuthentication();
-
-    const res = await authentication(makeContext({
-      env: { BASIC_USER: 'admin', BASIC_PASS: 'secret' },
-      request: new Request('https://example.com/api/manage/list'),
-    }));
+    const res = await requestManage('list', { BASIC_USER: 'admin', BASIC_PASS: 'secret' });
 
     assert.strictEqual(res.status, 200);
     assert.strictEqual(await res.text(), 'Dashboard is disabled. Please bind a KV namespace to use this feature.');
+  });
+
+  it('authenticates before a dynamic route receives the decoded file ID', async function () {
+    const id = 'existing image.png';
+    const env = { img_url: createMockKV({ [id]: baseMetadata }), BASIC_USER: 'admin', BASIC_PASS: 'secret' };
+
+    const anonymous = await requestManage('block/existing%20image.png', env);
+    assert.strictEqual(anonymous.status, 401);
+    assert.strictEqual(env.img_url.snapshot(id).metadata.ListType, 'None');
+
+    const headers = { Authorization: 'Basic ' + btoa('admin:secret') };
+    const res = await requestManage('block/existing%20image.png', env, headers);
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(env.img_url.snapshot(id).metadata.ListType, 'Block');
   });
 });

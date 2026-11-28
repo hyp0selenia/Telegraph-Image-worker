@@ -1,6 +1,6 @@
 // End-to-end check of the upload homepage against a running dev server.
 //
-//   npm start                 # terminal 1 (wrangler pages dev on :8080)
+//   npm start                 # terminal 1 (wrangler dev on :8080)
 //   npm run test:e2e          # terminal 2
 //
 // Env: E2E_BASE_URL (default http://localhost:8080), E2E_CHROMIUM (path to a
@@ -85,12 +85,14 @@ function makePng(file, rgb) {
   page.on('pageerror', e => consoleErrors.push('pageerror: ' + e.message));
 
   // --- 1. homepage loads and picks up SITE_NAME from /api/config
-  await page.goto(BASE, { waitUntil: 'networkidle' });
+  const configRequest = page.waitForResponse(response => new URL(response.url()).pathname === '/api/config');
+  const [home, configResponse] = await Promise.all([page.goto(BASE, { waitUntil: 'networkidle' }), configRequest]);
+  const { siteName, siteTitle } = await configResponse.json();
   const title = await page.title();
-  const bodyText = await page.textContent('body');
-  check('首页加载', true, `title="${title}"`);
-  check('SITE_NAME 经 /api/config 生效', bodyText.includes('E2E Test Host') || title.includes('E2E Test Host'),
-    `title="${title}"`);
+  const displayedName = await page.locator('#site-name').textContent();
+  check('首页加载', home.ok(), `HTTP ${home.status()}, title="${title}"`);
+  check('站点名称和标题来自 /api/config', configResponse.ok() && title === siteTitle && displayedName === siteName,
+    `title="${title}", siteName="${displayedName}"`);
 
   await page.screenshot({ path: path.join(OUT, 'shot-1-home.png'), fullPage: true });
 

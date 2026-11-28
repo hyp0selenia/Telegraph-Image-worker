@@ -27,7 +27,7 @@ describe('file proxy function', function () {
   });
 
   async function getOnRequest() {
-    return (await import('../functions/file/[id].js')).onRequest;
+    return (await import('../src/file/[id].js')).onRequest;
   }
 
   it('proxies Telegraph files and initializes missing metadata in KV', async function () {

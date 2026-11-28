@@ -46,22 +46,22 @@ describe('storage providers', function () {
 
   describe('provider selection', function () {
     it('defaults to the telegram provider', async function () {
-      const { getUploadProvider } = await import('../functions/storage/index.js');
+      const { getUploadProvider } = await import('../src/storage/index.js');
       assert.strictEqual(getUploadProvider({}).key, 'telegram');
     });
 
     it('selects r2 when STORAGE_PROVIDER=r2', async function () {
-      const { getUploadProvider } = await import('../functions/storage/index.js');
+      const { getUploadProvider } = await import('../src/storage/index.js');
       assert.strictEqual(getUploadProvider({ STORAGE_PROVIDER: 'r2' }).key, 'r2');
     });
 
     it('throws on an unknown STORAGE_PROVIDER', async function () {
-      const { getUploadProvider } = await import('../functions/storage/index.js');
+      const { getUploadProvider } = await import('../src/storage/index.js');
       assert.throws(() => getUploadProvider({ STORAGE_PROVIDER: 's3' }), /Unknown STORAGE_PROVIDER: s3/);
     });
 
     it('routes r2-prefixed ids to the r2 provider and everything else to telegram', async function () {
-      const { getServingProvider } = await import('../functions/storage/index.js');
+      const { getServingProvider } = await import('../src/storage/index.js');
       assert.strictEqual(getServingProvider('r2-0123456789abcdef.png').key, 'r2');
       assert.strictEqual(getServingProvider('cat.png').key, 'telegram');
       assert.strictEqual(getServingProvider('AgACAgEAAxkDAAMDZt1Gzs4W8dQPWiQJxO5YSH5X.png').key, 'telegram');
@@ -70,7 +70,7 @@ describe('storage providers', function () {
 
   describe('r2 uploads', function () {
     it('stores the file in the bucket and tags metadata with the provider', async function () {
-      const { onRequestPost } = await import('../functions/upload.js');
+      const { onRequestPost } = await import('../src/upload.js');
       const img_url = createMockKV();
       const img_r2 = createMockR2();
 
@@ -80,7 +80,6 @@ describe('storage providers', function () {
       const res = await onRequestPost(makeContext({
         request: new Request('https://example.com/upload', { method: 'POST', body: formData }),
         env: {
-          disable_telemetry: 'true',
           STORAGE_PROVIDER: 'r2',
           img_url,
           img_r2,
@@ -103,7 +102,7 @@ describe('storage providers', function () {
     });
 
     it('fails clearly when the r2 binding is missing', async function () {
-      const { onRequestPost } = await import('../functions/upload.js');
+      const { onRequestPost } = await import('../src/upload.js');
 
       const formData = new FormData();
       formData.append('file', new File(['image-bytes'], 'cat.png', { type: 'image/png' }));
@@ -111,7 +110,6 @@ describe('storage providers', function () {
       const res = await onRequestPost(makeContext({
         request: new Request('https://example.com/upload', { method: 'POST', body: formData }),
         env: {
-          disable_telemetry: 'true',
           STORAGE_PROVIDER: 'r2',
         },
       }));
@@ -123,7 +121,7 @@ describe('storage providers', function () {
     });
 
     it('does not require Telegram configuration when uploading to r2', async function () {
-      const { onRequestPost } = await import('../functions/upload.js');
+      const { onRequestPost } = await import('../src/upload.js');
       const img_r2 = createMockR2();
 
       const formData = new FormData();
@@ -132,7 +130,6 @@ describe('storage providers', function () {
       const res = await onRequestPost(makeContext({
         request: new Request('https://example.com/upload', { method: 'POST', body: formData }),
         env: {
-          disable_telemetry: 'true',
           STORAGE_PROVIDER: 'r2',
           img_r2,
         },
@@ -144,7 +141,7 @@ describe('storage providers', function () {
 
   describe('r2 serving', function () {
     it('serves r2 files without any upstream fetch, even without KV', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_r2 = createMockR2();
       await img_r2.put('r2-0123456789abcdef0123456789abcdef.png', 'r2-image-bytes', {
         httpMetadata: { contentType: 'image/png' },
@@ -167,7 +164,7 @@ describe('storage providers', function () {
     });
 
     it('returns 404 for missing r2 objects', async function () {
-      const { onRequest } = await import('../functions/file/[id].js');
+      const { onRequest } = await import('../src/file/[id].js');
       const img_r2 = createMockR2();
 
       const res = await onRequest(makeContext({

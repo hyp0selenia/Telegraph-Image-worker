@@ -3,7 +3,7 @@ const { makeContext } = require('./helpers');
 
 describe('/api/config endpoint', function () {
   it('returns defaults when nothing is configured', async function () {
-    const { onRequestGet } = await import('../functions/api/config.js');
+    const { onRequestGet } = await import('../src/api/config.js');
     const res = await onRequestGet(makeContext({ env: {} }));
 
     assert.strictEqual(res.status, 200);
@@ -27,7 +27,7 @@ describe('/api/config endpoint', function () {
   });
 
   it('reflects site customization variables', async function () {
-    const { onRequestGet } = await import('../functions/api/config.js');
+    const { onRequestGet } = await import('../src/api/config.js');
     const res = await onRequestGet(makeContext({
       env: {
         SITE_NAME: 'My Images',
@@ -56,7 +56,7 @@ describe('/api/config endpoint', function () {
   });
 
   it('reports a ready deployment with no problems', async function () {
-    const { onRequestGet } = await import('../functions/api/config.js');
+    const { onRequestGet } = await import('../src/api/config.js');
     const res = await onRequestGet(makeContext({
       env: { TG_Bot_Token: 'token', TG_Chat_ID: '-100', img_url: {} },
     }));
@@ -68,7 +68,7 @@ describe('/api/config endpoint', function () {
   });
 
   it('never leaks unrelated environment variables', async function () {
-    const { onRequestGet } = await import('../functions/api/config.js');
+    const { onRequestGet } = await import('../src/api/config.js');
     const res = await onRequestGet(makeContext({
       env: {
         TG_Bot_Token: 'secret-token',

@@ -28,7 +28,7 @@ describe('upload function', function () {
   }
 
   it('uploads images with sendPhoto and stores metadata in KV', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
     const img_url = createMockKV();
 
     fetchMock = installFetchMock(async (input, init) => {
@@ -52,7 +52,6 @@ describe('upload function', function () {
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         TG_Bot_Token: 'bot-token',
         TG_Chat_ID: '-100123',
         img_url,
@@ -74,7 +73,7 @@ describe('upload function', function () {
   });
 
   it('retries failed image uploads as documents', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
 
     fetchMock = installFetchMock(async (input, init, calls) => {
       if (calls.length === 1) {
@@ -97,7 +96,6 @@ describe('upload function', function () {
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         TG_Bot_Token: 'bot-token',
         TG_Chat_ID: '-100123',
       },
@@ -109,7 +107,7 @@ describe('upload function', function () {
   });
 
   it('uploads non-media files with sendDocument', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
 
     fetchMock = installFetchMock(async (input, init) => {
       assert.strictEqual(String(input), 'https://api.telegram.org/botbot-token/sendDocument');
@@ -127,7 +125,6 @@ describe('upload function', function () {
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         TG_Bot_Token: 'bot-token',
         TG_Chat_ID: '-100123',
       },
@@ -138,7 +135,7 @@ describe('upload function', function () {
   });
 
   it('returns a JSON error when the upload form has no file field', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
     const request = new Request('https://example.com/upload', {
       method: 'POST',
       body: new FormData(),
@@ -147,7 +144,6 @@ describe('upload function', function () {
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         TG_Bot_Token: 'bot-token',
         TG_Chat_ID: '-100123',
       },
@@ -158,13 +154,12 @@ describe('upload function', function () {
   });
 
   it('requires basic auth when upload credentials are configured', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
     const request = await createUploadRequest(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
 
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         UPLOAD_BASIC_USER: 'uploader',
         UPLOAD_BASIC_PASS: 'secret',
         TG_Bot_Token: 'bot-token',
@@ -178,14 +173,13 @@ describe('upload function', function () {
   });
 
   it('rejects invalid upload basic auth credentials', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
     const request = await createUploadRequest(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
     request.headers.set('Authorization', `Basic ${btoa('uploader:wrong')}`);
 
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         UPLOAD_BASIC_USER: 'uploader',
         UPLOAD_BASIC_PASS: 'secret',
         TG_Bot_Token: 'bot-token',
@@ -198,7 +192,7 @@ describe('upload function', function () {
   });
 
   it('allows uploads with valid basic auth credentials', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
     const img_url = createMockKV();
 
     fetchMock = installFetchMock(async input => {
@@ -217,7 +211,6 @@ describe('upload function', function () {
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         UPLOAD_BASIC_USER: 'uploader',
         UPLOAD_BASIC_PASS: 'secret',
         TG_Bot_Token: 'bot-token',
@@ -233,7 +226,7 @@ describe('upload function', function () {
   });
 
   it('returns a short link and stores the mapping when short URLs are enabled', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
     const img_url = createMockKV();
 
     fetchMock = installFetchMock(async () => Response.json({
@@ -245,7 +238,6 @@ describe('upload function', function () {
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         ENABLE_SHORT_URLS: 'true',
         TG_Bot_Token: 'bot-token',
         TG_Chat_ID: '-100123',
@@ -264,7 +256,7 @@ describe('upload function', function () {
   });
 
   it('returns a clear error when Telegram responds with non-JSON text', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
 
     fetchMock = installFetchMock(async input => {
       assert.strictEqual(String(input), 'https://api.telegram.org/botbot-token/sendDocument');
@@ -278,7 +270,6 @@ describe('upload function', function () {
     const res = await onRequestPost(makeContext({
       request,
       env: {
-        disable_telemetry: 'true',
         TG_Bot_Token: 'bot-token',
         TG_Chat_ID: '-100123',
       },
@@ -291,12 +282,11 @@ describe('upload function', function () {
   });
 
   it('returns a clear error when Telegram environment variables are missing', async function () {
-    const { onRequestPost } = await import('../functions/upload.js');
+    const { onRequestPost } = await import('../src/upload.js');
     const request = await createUploadRequest(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
 
     const res = await onRequestPost(makeContext({
       request,
-      env: { disable_telemetry: 'true' },
     }));
 
     assert.strictEqual(res.status, 500);

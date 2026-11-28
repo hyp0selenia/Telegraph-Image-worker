@@ -2,7 +2,7 @@ const assert = require('assert');
 
 describe('KV list pagination', function () {
   async function getOnRequest() {
-    return (await import('../functions/api/manage/list.js')).onRequest;
+    return (await import('../src/api/manage/list.js')).onRequest;
   }
 
   const sampleKeys = [{ name: 'a' }, { name: 'b' }];

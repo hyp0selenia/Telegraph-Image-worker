@@ -25,12 +25,12 @@ describe('moderation model registry', function () {
   });
 
   it('uses the static chain when discovery credentials are not configured', async function () {
-    const { resolveModerationModels, DEFAULT_MODELS } = await import('../functions/moderation/model-registry.js');
+    const { resolveModerationModels, DEFAULT_MODELS } = await import('../src/moderation/model-registry.js');
     assert.deepStrictEqual(await resolveModerationModels({}), DEFAULT_MODELS);
   });
 
   it('uses only the pinned model when MODERATION_AI_MODEL is set', async function () {
-    const { resolveModerationModels } = await import('../functions/moderation/model-registry.js');
+    const { resolveModerationModels } = await import('../src/moderation/model-registry.js');
     const models = await resolveModerationModels({
       MODERATION_AI_MODEL: '@cf/custom/model',
       CF_ACCOUNT_ID: 'acc',
@@ -40,7 +40,7 @@ describe('moderation model registry', function () {
   });
 
   it('builds the chain from the live catalog: preferred models first, then live vision models', async function () {
-    const { resolveModerationModels } = await import('../functions/moderation/model-registry.js');
+    const { resolveModerationModels } = await import('../src/moderation/model-registry.js');
 
     fetchMock = installFetchMock(async (input, init) => {
       assert.strictEqual(String(input), 'https://api.cloudflare.com/client/v4/accounts/acc/ai/models/search?per_page=100');
@@ -60,7 +60,7 @@ describe('moderation model registry', function () {
   });
 
   it('excludes catalog entries whose deprecation date has passed', async function () {
-    const { resolveModerationModels } = await import('../functions/moderation/model-registry.js');
+    const { resolveModerationModels } = await import('../src/moderation/model-registry.js');
 
     fetchMock = installFetchMock(async () => catalogResponse([
       { name: LLAMA_VISION, task: { name: 'Text Generation' } },
@@ -82,7 +82,7 @@ describe('moderation model registry', function () {
   });
 
   it('caches the catalog in KV and skips refetching while the cache is warm', async function () {
-    const { resolveModerationModels } = await import('../functions/moderation/model-registry.js');
+    const { resolveModerationModels } = await import('../src/moderation/model-registry.js');
     const img_url = createMockKV();
 
     fetchMock = installFetchMock(async () => catalogResponse([
@@ -100,7 +100,7 @@ describe('moderation model registry', function () {
   });
 
   it('falls back to the static chain when the catalog API fails', async function () {
-    const { resolveModerationModels, DEFAULT_MODELS } = await import('../functions/moderation/model-registry.js');
+    const { resolveModerationModels, DEFAULT_MODELS } = await import('../src/moderation/model-registry.js');
 
     fetchMock = installFetchMock(async () => new Response('upstream error', { status: 500 }));
 
@@ -109,7 +109,7 @@ describe('moderation model registry', function () {
   });
 
   it('falls back to the static chain when the catalog has no usable models', async function () {
-    const { resolveModerationModels, DEFAULT_MODELS } = await import('../functions/moderation/model-registry.js');
+    const { resolveModerationModels, DEFAULT_MODELS } = await import('../src/moderation/model-registry.js');
 
     fetchMock = installFetchMock(async () => catalogResponse([]));
 

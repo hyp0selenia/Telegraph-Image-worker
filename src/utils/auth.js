@@ -92,3 +92,28 @@ export function authenticateUploadRequest(request, env) {
 
   return null;
 }
+
+export function authenticateManageRequest(request, env) {
+  if (isEmptyBinding(env.img_url)) {
+    return dashboardDisabledResponse();
+  }
+
+  if (isEmptyBinding(env.BASIC_USER)) {
+    return null;
+  }
+
+  if (!request.headers.has('Authorization')) {
+    return basicAuthChallengeResponse();
+  }
+
+  const credentials = basicAuthentication(request);
+  if (credentials instanceof Response) {
+    return credentials;
+  }
+
+  if (env.BASIC_USER !== credentials.user || env.BASIC_PASS !== credentials.pass) {
+    return unauthorizedResponse('Invalid credentials.');
+  }
+
+  return null;
+}

@@ -1,12 +1,10 @@
 # Telegraph-Image
 
-免费图片托管解决方案，Flickr/imgur 替代品。基于 Cloudflare Pages，使用 Telegram Bot API 进行图片上传与存储（原 Telegraph 接口已下线）。
-
-[English](README.md)|中文
+免费图片托管解决方案，Flickr/imgur 替代品。基于 Cloudflare Workers，使用 Telegram Bot API 或 Cloudflare R2 存储上传文件。
 
 > [!IMPORTANT]
 >
-> 由于原有的Telegraph API接口被官方关闭，需要将上传渠道切换至Telegram Channel，请按照文档中的部署要求设置`TG_Bot_Token`和`TG_Chat_ID`，否则将无法正常使用上传功能。
+> 默认上传后端为 Telegram。使用该后端时，请配置 `TG_Bot_Token` 和 `TG_Chat_ID`。也可配置 [Cloudflare R2](#r2-存储)。
 
 ## 目录
 
@@ -24,17 +22,13 @@
 
 ## 快速开始
 
-只需 3 步，即可拥有自己的图床。你唯一需要提前准备的就是一个 Cloudflare 账户（如需在自己的服务器上部署、不依赖 Cloudflare，可参考 [#46](https://github.com/cf-pages/Telegraph-Image/issues/46)）。
+沿用现有的 Cloudflare Worker `telegraph-image` 以及它绑定的 Git 分支。继续使用 Worker 原有的构建根目录、构建命令和部署命令 `npx wrangler deploy`。
 
-1. Fork 本仓库（注意：必须使用 Git 或者 Wrangler 命令行工具部署后才能正常使用，[文档](https://developers.cloudflare.com/pages/functions/get-started/#deploy-your-function)）
+`wrangler.jsonc` 的 `keep_vars` 会保留控制台中的普通变量。现有加密密钥由 Cloudflare 继续管理。资源绑定和运行时设置由生产配置指定，发布前应与同一个 Worker 对齐，尤其是用于后台和原有短链接的 `img_url` KV 命名空间。
 
-2. 打开 Cloudflare Dashboard，进入 Pages 管理页面，选择创建项目，选择`连接到 Git 提供程序`，按照页面提示输入项目名称、选择刚 fork 的仓库，点击`部署站点`
+生产环境的兼容日期目前留空。同步现有 Worker 的兼容日期、标志、绑定、域和路由、日志以及触发器后，即可使用已连接的 Git 分支发布。当前可运行 `npx wrangler deploy --dry-run --env local` 验证本地配置和打包。
 
-![1](https://telegraph-image.pages.dev/file/8d4ef9b7761a25821d9c2.png)
-
-3. 部署完成后，进入项目的`设置`->`环境变量`，添加 `TG_Bot_Token` 和 `TG_Chat_ID`（获取方法见[下一节](#如何获取telegram的bot_token和chat_id)），保存后进入`部署`页面**重新部署一次**
-
-完成！打开你的 `*.pages.dev` 域名即可上传图片。后台管理、上传保护、短链接等能力见[可选功能开启指南](#可选功能开启指南)。
+本地命令行需要 Node.js 22.12 或更高版本。运行 `npm ci` 安装锁定的依赖。
 
 ## 如何获取Telegram的`Bot_Token`和`Chat_ID`
 
@@ -61,9 +55,9 @@
 
 ## 配置项一览
 
-所有配置都在 Cloudflare Pages 项目的`设置`中完成。**注意：修改环境变量或 KV 绑定后，需要重新部署才能生效。**
+现有变量和密钥继续由 Worker 的「设置 → 变量和机密」管理。`wrangler.jsonc` 顶层的资源绑定使用原来的绑定名和资源标识。
 
-必填环境变量：
+使用默认 Telegram 存储时的必填变量：
 
 | 环境变量        | 示例值                    | 说明                                                                                   |
 |-----------------|---------------------------|----------------------------------------------------------------------------------------|
@@ -91,9 +85,8 @@
 | `SITE_BACKGROUND`   | `https://.../bg.jpg`   | 首页背景图 URL。 |
 | `HIDE_ADMIN_ENTRY`  | `true`                 | 隐藏首页上的后台入口链接（/admin 页面本身仍可访问）。 |
 | `WhiteList_Mode`    | `true`                 | 白名单模式：只有加入白名单的图片才能被加载。 |
-| `disable_telemetry` | `true`                 | 退出远端遥测。 |
 
-绑定（`设置`->`函数`）：
+生产资源绑定在 `wrangler.jsonc` 顶层配置，文件中提供了示例。
 
 | 类型 | 变量名称 | 说明 |
 | ----------- | ----------- | ----------- |
@@ -107,7 +100,7 @@
 
 2.无需购买服务器，托管于 Cloudflare 的网络上，当使用量不超过 Cloudflare 的免费额度时，完全免费
 
-3.无需购买域名，可以使用 Cloudflare Pages 提供的`*.pages.dev`的免费二级域名，同时也支持绑定自定义域名
+3. 可以使用 Worker 的 `workers.dev` 地址，也可以绑定自定义域名。
 
 4.可插拔的图片审查，可根据需要开启——内置支持 Cloudflare Workers AI（无需外部账号）与旧版 moderatecontent.com key，开启后不良图片将自动屏蔽，不再加载
 
@@ -127,7 +120,7 @@
 
 ### 后台图片管理
 
-默认关闭。开启方式：在 Cloudflare Pages 后台依次点击`设置`->`函数`->`KV 命名空间绑定`->`编辑绑定`->`变量名称`填写：`img_url`，`KV 命名空间`选择你提前创建好的 KV 储存空间，重新部署后访问 http(s)://你的域名/admin 即可打开后台管理页面
+默认关闭。在 `wrangler.jsonc` 的 `kv_namespaces` 中将 `img_url` 绑定到 KV 命名空间。部署后访问 `/admin` 打开后台管理。
 
 ![](https://im.gurl.eu.org/file/a0c212d5dfb61f3652d07.png)
 ![](https://im.gurl.eu.org/file/48b9316ed018b2cb67cf4.png)
@@ -163,7 +156,7 @@
 
 **推荐方式：Cloudflare Workers AI（无需注册任何外部服务）**
 
-1. 打开 Pages 项目，依次进入`设置`->`函数`->`Workers AI 绑定`，添加一个变量名称为 `AI` 的绑定
+1. 在 `wrangler.jsonc` 顶层添加 `"ai": { "binding": "AI" }`。
 2. 重新部署即可——存在 `AI` 绑定时审查会自动启用（也可以显式设置 `MODERATION_PROVIDER=cloudflare-ai`）
 
 默认使用 Llama 3.2 Vision 模型（`@cf/meta/llama-3.2-11b-vision-instruct`），可通过 `MODERATION_AI_MODEL` 更换。未指定时会按内置降级链依次尝试——即使 Cloudflare 未来下线了首选模型，审查也会自动落到下一个可用模型而不是直接失效；审查服务全部出错时也不会误伤图片（fail-open，出错放行）。Workers AI 有每日免费额度（10,000 neurons/天），由于每个文件只审查一次，一般完全够用。被判定为成人内容的文件会被屏蔽并跳转到拦截页。
@@ -185,7 +178,7 @@
 
 默认文件存储在 Telegram。如需将新上传的文件改存到 Cloudflare R2（没有 20MB 加载限制、没有 Telegram 速率限制，但受 [R2 免费额度](https://developers.cloudflare.com/r2/pricing/)约束）：
 
-1. 创建一个 R2 存储桶，在`设置`->`函数`->`R2 存储桶绑定`中以变量名称 `img_r2` 绑定
+1. 创建或选择一个 R2 存储桶，在 `wrangler.jsonc` 的 `r2_buckets` 中以 `img_r2` 绑定该桶。
 2. 设置环境变量 `STORAGE_PROVIDER=r2` 并重新部署
 
 任何时候切换都是安全的：R2 的文件 ID 自带标识（`/file/r2-...`），切换后之前存在 Telegram 的文件依然正常加载，反之亦然。
@@ -200,7 +193,7 @@
 
 ### 绑定自定义域名
 
-在 pages 的自定义域里面，绑定 cloudflare 中存在的域名，在 cloudflare 托管的域名，自动会修改 dns 记录
+在 Worker 的「设置 → 域和路由」中添加 Cloudflare 已托管的自定义域。
 ![2](https://telegraph-image.pages.dev/file/29546e3a7465a01281ee2.png)
 
 ## API 上传
@@ -253,15 +246,13 @@ curl -u uploader:strong-password -F "file=@/path/to/image.png" https://your.doma
 
 ## 已经部署了的，如何更新？
 
-其实更新非常简单，只需要参照更新日志的内容，先进入到 Cloudflare Pages 后台，把需要使用的环境变量提前设置好并绑定上 KV 命名空间，然后去到 Github 你之前 fork 过的仓库依次选择`Sync fork`->`Update branch`即可，稍等一会，Cloudflare Pages 那边检测到你的仓库更新了之后就会自动部署最新的代码了
-
-也可以开启自动同步：fork 之后前往你仓库的 Actions 页面启用 Workflows 并开启 Upstream Sync Action，即可每小时自动与上游同步（详见[更新日志](#更新日志) 2024 年 7 月部分的图文说明）。
+生产配置和现有 Worker 对齐后，将改动推送到已经连接的生产分支即可触发部署。
 
 ## 常见问题
 
-**部署报错 "Missing entry-point to Worker script or to assets directory"**
+**部署时报 `Missing entry-point`**
 
-这是因为项目被当作 Worker 部署了（例如执行了 `wrangler deploy`，或在连接仓库时选择了"Workers"）。本仓库没有 Worker 入口文件，它是一个使用文件路由 Functions 的 **Pages** 项目。请通过 `Workers 和 Pages`->`创建`-> **`Pages`** ->`连接到 Git` 部署，构建命令留空，构建输出目录填 `/`。如使用命令行，对应命令是 `wrangler pages deploy .`，而不是 `wrangler deploy`。
+确认 Cloudflare 构建使用的是包含 `wrangler.jsonc` 和 `src/worker.js` 的分支，且构建根目录包含该配置文件。
 
 **图片突然无法加载 / 上传开始失败**
 
@@ -274,8 +265,8 @@ curl -u uploader:strong-password -F "file=@/path/to/image.png" https://your.doma
 ## 本地开发与测试
 
 ```bash
-npm install
-npm start      # 启动本地开发服务（wrangler pages dev，端口 8080，后台账号密码默认为 admin/123）
+npm ci
+npm start      # 启动本地 Worker（8080 端口，后台测试账号 admin/123）
 npm test       # 运行单元测试（mocha），CI 跑的也是这个
 ```
 
@@ -292,7 +283,7 @@ npm run start:r2   # 终端 1
 npm run test:e2e   # 终端 2
 ```
 
-端到端测试会覆盖批量上传、拖拽上传、文件取回与 Content-Type、四种格式输出、配置自检提示和后台页面，截图输出在 `test/e2e/output/`。可用环境变量：`E2E_BASE_URL`（默认 http://localhost:8080）、`E2E_CHROMIUM`（指定 Chromium 可执行文件路径，用于无法下载 Playwright 自带浏览器的环境）。
+端到端测试会覆盖批量上传、拖拽上传、文件取回与 Content-Type、链接格式、站点配置和后台页面，截图输出在 `test/e2e/output/`。可用环境变量：`E2E_BASE_URL`（默认 http://localhost:8080）、`E2E_CHROMIUM`（指定 Chromium 可执行文件路径，用于无法下载 Playwright 自带浏览器的环境）。
 
 > 后台页面（/admin）从 cdn.jsdelivr.net 加载 Vue 与 Element UI，因此在无法访问该 CDN 的网络环境下会显示空白——端到端测试检测到这种情况会跳过后台检查而不是报失败。
 
