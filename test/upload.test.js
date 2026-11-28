@@ -172,6 +172,21 @@ describe('upload function', function () {
     assert.strictEqual(await res.text(), 'You need to login.');
   });
 
+  it('returns 401 without a browser challenge for the webpage uploader', async function () {
+    const { onRequestPost } = await import('../src/upload.js');
+    const request = await createUploadRequest(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+    request.headers.set('X-Upload-Client', 'web');
+
+    const res = await onRequestPost(makeContext({
+      request,
+      env: { UPLOAD_BASIC_USER: 'uploader', UPLOAD_BASIC_PASS: 'secret' },
+    }));
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.headers.get('WWW-Authenticate'), null);
+    assert.strictEqual(res.headers.get('Cache-Control'), 'no-store');
+  });
+
   it('rejects invalid upload basic auth credentials', async function () {
     const { onRequestPost } = await import('../src/upload.js');
     const request = await createUploadRequest(new File(['hello'], 'notes.txt', { type: 'text/plain' }));

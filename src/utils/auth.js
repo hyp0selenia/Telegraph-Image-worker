@@ -86,6 +86,9 @@ export function authenticateUploadRequest(request, env) {
   }
 
   if (!request.headers.has('Authorization')) {
+    if (request.headers.get('X-Upload-Client') === 'web') {
+      return unauthorizedResponse('Upload credentials required.');
+    }
     return basicAuthChallengeResponse();
   }
 

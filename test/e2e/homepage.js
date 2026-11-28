@@ -99,6 +99,59 @@ async function checkBackgrounds(context) {
   }
 }
 
+async function checkUploadAuth(context, file) {
+  const accepted = 'Basic ' + Buffer.from('test-upload:correct-password').toString('base64');
+  const routes = [
+    { path: '/', input: '#file-input', authenticatedConfig: true },
+    { path: '/index-nuxt.html', input: '#upFiles', authenticatedConfig: false },
+  ];
+
+  for (const { path, input, authenticatedConfig } of routes) {
+    const page = await context.newPage();
+    const attempts = [];
+    const challenges = [];
+    try {
+      await page.route('**/api/config', route => authenticatedConfig
+        ? route.fulfill({ json: { uploadRequiresAuth: true } })
+        : route.fulfill({ status: 503 }));
+      await page.route('**/api/bing/wallpaper', route => route.fulfill({ json: { data: [] } }));
+      await page.route('**/upload', route => {
+        const headers = route.request().headers();
+        attempts.push(headers.authorization);
+        challenges.push(headers['x-upload-client']);
+        return headers.authorization === accepted ? route.continue() : route.fulfill({ status: 401 });
+      });
+
+      await page.goto(new URL(path, BASE).href, { waitUntil: 'domcontentloaded' });
+      if (path !== '/') {
+        await page.waitForFunction(() => window.$nuxt?.$route.name === 'index', undefined, { timeout: 10000 });
+      }
+      await page.locator(input).setInputFiles(file);
+
+      const dialog = page.getByRole('dialog', { name: '上传验证' });
+      async function submit(password) {
+        await dialog.getByLabel('上传账号').fill('test-upload');
+        await dialog.getByLabel('上传密码').fill(password);
+        await dialog.getByRole('button', { name: '继续上传' }).click();
+      }
+
+      await submit('wrong-password');
+      await dialog.getByRole('alert').getByText('上传账号或密码错误，请重试。').waitFor();
+      const uploaded = page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/upload' && response.status() === 200);
+      await submit('correct-password');
+      const result = await (await uploaded).json();
+
+      const skippedAnonymousAttempt = attempts[0] !== undefined;
+      check('网页上传鉴权后可重试当前文件',
+        attempts.length === (authenticatedConfig ? 2 : 3) && skippedAnonymousAttempt === authenticatedConfig &&
+        challenges.every(value => value === 'web') && result[0]?.src.startsWith('/file/'), path);
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 (async () => {
   const browser = await chromium.launch(
     process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {}
@@ -281,6 +334,8 @@ async function checkBackgrounds(context) {
       await legacy.close();
     }
   }
+
+  await checkUploadAuth(context, f1);
 
   // --- 8. dashboard loads and lists the uploads
   const adminCtx = await browser.newContext();

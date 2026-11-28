@@ -319,6 +319,7 @@ footer a:hover { opacity: .75; }
 </div>
 <div id="toast"></div>
 
+<script src="/upload-client.js"></script>
 <script>
 (function () {
   'use strict';
@@ -365,10 +366,7 @@ footer a:hover { opacity: .75; }
   }
 
   // ---- site config (/api/config) ----
-  fetch('/api/config').then(function (res) {
-    if (!res.ok) throw new Error('config unavailable');
-    return res.json();
-  }).catch(function () {
+  window.telegraphUpload.getSiteConfig().catch(function () {
     return {};
   }).then(function (config) {
     if (config.siteName) {
@@ -519,51 +517,24 @@ footer a:hover { opacity: .75; }
     return { root: item, meta: meta, bar: progress.firstChild };
   }
 
-  function uploadFile(file, item) {
-    var formData = new FormData();
-    formData.append('file', file);
-
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', '/upload');
-
-    xhr.upload.onprogress = function (event) {
-      if (event.lengthComputable) {
-        var percent = Math.round(event.loaded / event.total * 100);
+  async function uploadFile(file, item) {
+    try {
+      var src = await window.telegraphUpload.uploadFile(file, function (percent) {
         item.bar.style.width = percent + '%';
         item.meta.textContent = formatSize(file.size) + ' · 上传中 ' + percent + '%';
+      });
+      finishItem(item, file, src);
+    } catch (error) {
+      failItem(item, file, error.message);
+      if (error.name === 'AbortError') {
+        pending.splice(0).forEach(function (entry) {
+          failItem(entry.item, entry.file, error.message);
+        });
       }
-    };
-
-    xhr.onload = function () {
-      var src = null;
-      var errorMessage = null;
-      try {
-        var data = JSON.parse(xhr.responseText);
-        if (xhr.status === 200 && data && data[0] && data[0].src) {
-          src = data[0].src;
-        } else {
-          errorMessage = (data && data.error) || ('HTTP ' + xhr.status);
-        }
-      } catch (parseError) {
-        errorMessage = 'HTTP ' + xhr.status;
-      }
-
-      if (src) {
-        finishItem(item, file, src);
-      } else {
-        failItem(item, file, errorMessage);
-      }
+    } finally {
       activeUploads--;
       pumpQueue();
-    };
-
-    xhr.onerror = function () {
-      failItem(item, file, '网络错误');
-      activeUploads--;
-      pumpQueue();
-    };
-
-    xhr.send(formData);
+    }
   }
 
   function finishItem(item, file, src) {

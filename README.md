@@ -67,7 +67,7 @@ npx wrangler deploy
 | 变量 | 用途 |
 | --- | --- |
 | `BASIC_USER`、`BASIC_PASS` | 后台登录账号和密码。配置这对值可保护 `/api/manage/*`。 |
-| `UPLOAD_BASIC_USER`、`UPLOAD_BASIC_PASS` | 上传账号和密码。两项都设置后，网页和 `POST /upload` 使用 Basic Auth。两项均留空时为公开上传。 |
+| `UPLOAD_BASIC_USER`、`UPLOAD_BASIC_PASS` | 上传账号和密码。两项都设置后，新旧上传页会显示「上传验证」，`POST /upload` 使用 Basic Auth。两项均留空时为公开上传。 |
 | `ENABLE_SHORT_URLS`、`SHORT_URL_LENGTH` | 绑定 KV 后，设 `ENABLE_SHORT_URLS=true` 可生成短链接。长度默认 6，可设为 4–16。 |
 | `SITE_NAME`、`SITE_TITLE` | 新版首页站点名和浏览器标签页标题。 |
 | `SITE_BACKGROUND` | 新版首页背景图 URL，可使用站内路径或完整 URL。 |
