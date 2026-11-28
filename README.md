@@ -9,7 +9,7 @@
 - **存储与短链接**。通过 `STORAGE_PROVIDER` 切换新文件的存储位置。保留原存储配置和 KV 绑定后，历史直链和短链接仍可访问。短链接可单独开启。
 - **上传认证与后台**。可开放上传，也可要求上传验证。启用上传验证时，上传专用账号和管理员账号均可上传。配置后台账号可保护管理接口。后台支持搜索、分页、重命名、收藏、黑白名单和删除记录。
 - **可选的图片审查与防盗链**。支持 Workers AI 图片审查、仅公开白名单文件，以及按 Referer 域名限制外站引用。
-- **站点外观与部署自检**。新版首页支持自定义站点名称、标题和背景。首页会显示缺少的变量或绑定以及补齐位置。
+- **站点外观与部署自检**。新版首页支持自定义站点名称和标题，新版首页与旧版 Markdown 页均可设置背景。首页会显示缺少的变量或绑定以及补齐位置。
 
 ## 部署到 Cloudflare Workers
 
@@ -68,7 +68,7 @@ npx wrangler deploy --env=""
 | `STORAGE_PROVIDER` | `telegram` 或 `r2` | 新上传的存储后端，默认 Telegram。R2 需要 `img_r2`。历史文件按原后端读取。 |
 | `SITE_NAME` | `My Images` | 新版首页顶部的站点名称，通过 `GET /api/config` 下发。 |
 | `SITE_TITLE` | `My Images \| Home` | 新版首页的浏览器标签页标题。 |
-| `SITE_BACKGROUND` | `https://example.com/bg.jpg` | 新版首页背景的站内路径或完整 URL。 |
+| `SITE_BACKGROUND` | `https://example.com/bg.jpg` | 新版首页 `/` 和旧版 Markdown 页 `/index-md` 的背景图，支持站内路径或完整 URL。 |
 | `HIDE_ADMIN_ENTRY` | `true` | 隐藏新版首页的后台入口。后台仍可按原权限访问。 |
 | `WhiteList_Mode` | `true` | 绑定 `img_url` 后启用白名单模式。公开链接只展示白名单中的文件，管理员仍可在后台预览其他文件。 |
 | `disable_telemetry` | `true` | 退出本项目页面的远端 Sentry 遥测。为兼容原版，任意非空值均可关闭，留空时沿用原来的加载行为。 |
@@ -84,7 +84,8 @@ Workers AI 在未取得审查结果的图片被访问时尝试审查，处理上
 | 路径 | 用途 |
 | --- | --- |
 | `/` | 新版上传页。未设置自定义背景时使用 Bing 壁纸，壁纸不可用时显示渐变背景。 |
-| `/index-nuxt`、`/index-md` | 旧版单文件上传页，使用默认 Bing 壁纸。`/index-md` 提供 Markdown 复制。 |
+| `/index-nuxt` | 旧版单文件上传页，使用默认 Bing 壁纸。 |
+| `/index-md` | 旧版单文件上传页，支持 Markdown 复制及自定义背景。未配置背景或背景图加载失败时使用默认 Bing 壁纸。 |
 | `/admin` | 管理后台。登录会话有效期为 8 小时，也可手动退出。 |
 | `/admin-imgtc`、`/admin-waterfall` | 管理网格和瀑布流。管理网格也可上传文件。 |
 

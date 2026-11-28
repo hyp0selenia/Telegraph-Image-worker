@@ -99,11 +99,66 @@ async function checkBackgrounds(context) {
   }
 }
 
+async function checkLegacyBackgrounds(context) {
+  const page = await context.newPage();
+  const markdownPage = new URL('/index-md', BASE).href;
+  const customPath = '/bg.svg?markdown-background';
+  const customUrl = new URL(customPath, BASE).href;
+  const wallpaperPath = '/e2e-wallpaper.svg';
+  let config = { backgroundImage: customPath };
+  let showWallpaper;
+  const wallpaperReady = new Promise(resolve => { showWallpaper = resolve; });
+
+  try {
+    await page.route('**/api/config', route => route.fulfill({ json: config }));
+    await page.route('**/api/bing/wallpaper', async route => {
+      await wallpaperReady;
+      await route.fulfill({ json: { data: [{ url: wallpaperPath }] } });
+    });
+    await page.route('https://cn.bing.com' + wallpaperPath, route => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+    }));
+
+    await page.goto(markdownPage, { waitUntil: 'domcontentloaded' });
+    const background = page.locator('.background-container');
+    const slider = page.locator('#background-slider');
+    const figure = slider.locator('figure').first();
+    await page.waitForFunction(url => {
+      const element = document.querySelector('.background-container');
+      return element && getComputedStyle(element).backgroundImage.includes(url);
+    }, customUrl, { timeout: 10000 });
+    showWallpaper();
+    await figure.waitFor({ state: 'attached' });
+    check('旧版 Markdown 页的自定义背景在 Bing 壁纸到达后仍然显示',
+      await background.evaluate((element, url) => getComputedStyle(element).backgroundImage.includes(url), customUrl)
+      && await slider.evaluate(element => getComputedStyle(element).display === 'none'));
+
+    config = {};
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await figure.waitFor({ state: 'attached' });
+    check('旧版 Markdown 页未配置背景时显示 Bing 壁纸',
+      await slider.evaluate(element => getComputedStyle(element).display !== 'none')
+      && await background.evaluate(element => getComputedStyle(element).backgroundImage === 'none'));
+
+    config = { backgroundImage: customPath };
+    await page.goto(new URL('/index-nuxt', BASE).href, { waitUntil: 'domcontentloaded' });
+    await figure.waitFor({ state: 'attached' });
+    check('原版 Nuxt 页始终使用 Bing 壁纸',
+      await slider.evaluate(element => getComputedStyle(element).display !== 'none')
+      && await background.evaluate(element => getComputedStyle(element).backgroundImage === 'none'));
+  } finally {
+    showWallpaper();
+    await page.close();
+  }
+}
+
 async function checkUploadAuth(context, file) {
   const accepted = 'Basic ' + Buffer.from('test-upload:correct-password').toString('base64');
   const routes = [
     { path: '/', input: '#file-input', authenticatedConfig: true },
     { path: '/index-nuxt.html', input: '#upFiles', authenticatedConfig: false },
+    { path: '/index-md.html', input: '#upFiles', authenticatedConfig: false },
   ];
 
   for (const { path, input, authenticatedConfig } of routes) {
@@ -129,6 +184,17 @@ async function checkUploadAuth(context, file) {
       await page.locator(input).setInputFiles(file);
 
       const dialog = page.getByRole('dialog', { name: '上传验证' });
+      async function isCentered() {
+        return dialog.evaluate(element => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return Math.abs(left + width / 2 - window.innerWidth / 2) <= 1
+            && Math.abs(top + height / 2 - window.innerHeight / 2) <= 1;
+        });
+      }
+      await dialog.waitFor();
+      const centeredOnDesktop = await isCentered();
+      await page.setViewportSize({ width: 375, height: 667 });
+
       async function submit(password) {
         await dialog.getByLabel('上传账号').fill('test-upload');
         await dialog.getByLabel('上传密码').fill(password);
@@ -137,6 +203,7 @@ async function checkUploadAuth(context, file) {
 
       await submit('wrong-password');
       await dialog.getByRole('alert').getByText('上传账号或密码错误，请重试。').waitFor();
+      check('上传验证窗口在桌面与窄屏下居中', centeredOnDesktop && await isCentered(), path);
       const uploaded = page.waitForResponse(response =>
         new URL(response.url()).pathname === '/upload' && response.status() === 200);
       await submit('correct-password');
@@ -183,6 +250,7 @@ async function checkUploadAuth(context, file) {
 
   await page.screenshot({ path: path.join(OUT, 'shot-1-home.png'), fullPage: true });
   await checkBackgrounds(context);
+  await checkLegacyBackgrounds(context);
 
   // --- 2. file input exists and accepts multiple files
   const fileInput = page.locator('input[type=file]').first();

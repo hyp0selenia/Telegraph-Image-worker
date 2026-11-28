@@ -32,7 +32,7 @@
       dialog.setAttribute('aria-labelledby', 'upload-auth-title');
       dialog.innerHTML = `
         <style>
-          .upload-auth { width: min(24rem, calc(100% - 2rem)); box-sizing: border-box; padding: 1.5rem; border: 0; border-radius: .75rem; color: #263248; background: #fff; font: 16px system-ui, sans-serif; }
+          .upload-auth { margin: auto; width: min(24rem, calc(100% - 2rem)); box-sizing: border-box; padding: 1.5rem; border: 0; border-radius: .75rem; color: #263248; background: #fff; font: 16px system-ui, sans-serif; }
           .upload-auth::backdrop { background: #17233888; }
           .upload-auth h2 { margin: 0 0 1rem; font-size: 1.2rem; }
           .upload-auth label { display: block; margin: .75rem 0 .3rem; }
